@@ -65,9 +65,10 @@ export async function bridgeViewer(box, opts = {}) {
   const mats = {}; const mat = r => mats[r] || (mats[r] = new THREE.MeshStandardMaterial({ color: (ROLE[r] || ROLE.other).c, metalness: 0.35, roughness: 0.42 }));
   // real hollow square tubes at their true size and wall; one batched mesh per tube size (a few draw calls in all)
   const secDims = (name, size) => { const m = /^T(\d{3})X(\d{3})/.exec(name || ''); return m ? { b: +m[1] / 100, t: +m[2] / 1000 } : { b: size, t: size * 0.06 }; };
-  function hollow(b, t) {
-    const sh = new THREE.Shape(); sh.moveTo(-b / 2, -b / 2); sh.lineTo(b / 2, -b / 2); sh.lineTo(b / 2, b / 2); sh.lineTo(-b / 2, b / 2); sh.closePath();
-    const h = new THREE.Path(), c = b / 2 - t; h.moveTo(-c, -c); h.lineTo(-c, c); h.lineTo(c, c); h.lineTo(c, -c); h.closePath(); sh.holes.push(h);
+  function hollow(b, t, hgt) {                       // b wide, hgt tall (rectangular tubes stand on their narrow side)
+    hgt = hgt || b; const W2 = b / 2, H2 = hgt / 2;
+    const sh = new THREE.Shape(); sh.moveTo(-W2, -H2); sh.lineTo(W2, -H2); sh.lineTo(W2, H2); sh.lineTo(-W2, H2); sh.closePath();
+    const h = new THREE.Path(); h.moveTo(-W2 + t, -H2 + t); h.lineTo(-W2 + t, H2 - t); h.lineTo(W2 - t, H2 - t); h.lineTo(W2 - t, -H2 + t); h.closePath(); sh.holes.push(h);
     const g = new THREE.ExtrudeGeometry(sh, { depth: 1, bevelEnabled: false, curveSegments: 1 }); g.rotateY(Math.PI / 2); g.translate(-0.5, 0, 0); return g;
   }
   const steelMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.35, roughness: 0.42, side: THREE.DoubleSide });
@@ -75,8 +76,8 @@ export async function bridgeViewer(box, opts = {}) {
   const memL = [], roleCol = [], tubeSets = [], pickMeshes = [];
   const bySec = {}; D.members.forEach((m, i) => { (bySec[m.sec] = bySec[m.sec] || []).push(i); });
   for (const [sec, ids] of Object.entries(bySec)) {
-    const d = secDims(sec, D.members[ids[0]].size);
-    const im = new THREE.InstancedMesh(hollow(d.b, d.t), steelMat, ids.length); im.castShadow = true; im.receiveShadow = true;
+    const m0 = D.members[ids[0]], d = m0.wall ? { b: m0.size, t: m0.wall } : secDims(sec, m0.size), dm = m0.dims || [d.b, d.b];
+    const im = new THREE.InstancedMesh(hollow(Math.min(dm[0], dm[1]), d.t, Math.max(dm[0], dm[1])), steelMat, ids.length); im.castShadow = true; im.receiveShadow = true;
     ids.forEach((i, k) => {
       const m = D.members[i], a = P[m.a], b = P[m.b], L = a.distanceTo(b), dir = b.clone().sub(a).normalize();
       _q.setFromUnitVectors(new THREE.Vector3(1, 0, 0), dir);
