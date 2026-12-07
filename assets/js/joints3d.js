@@ -70,7 +70,7 @@ export async function jointsViewer(box, opts = {}) {
       const m = new THREE.Mesh(geo, mat(colorOf(p))); m.userData = p; g.add(m); picks[key].push(m);
     }
     const wp = []; for (const [a, b] of S.welds) wp.push(...a, ...b);
-    if (wp.length) { const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3)); g.add(new THREE.LineSegments(wg, weldMat)); }
+    if (wp.length) { const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3)); const wl = new THREE.LineSegments(wg, weldMat); g.add(wl); g.userData.welds = wl; }
     labels[key] = S.labels.map(L => { const d = document.createElement('div'); d.className = 'jlab'; d.textContent = L.t; d.style.display = 'none'; box.appendChild(d); return { p: new THREE.Vector3(...L.p), d }; });
   }
 
@@ -94,12 +94,32 @@ export async function jointsViewer(box, opts = {}) {
     ray.setFromCamera(ndc, camera); const hit = ray.intersectObjects(picks[cur], false)[0]; select(hit ? hit.object : null);
   });
 
+  // put together: the parts arrive in the team's assembly order, one step at a time (data: step, from)
+  const STEP_T = 1.7, MOVE_T = 1.1; let playing = false, tPlay = 0;
+  const ease = x => x < 0 ? 0 : x > 1 ? 1 : 1 - Math.pow(1 - x, 3);
+  function pose(tt) {                                     // tt seconds into the animation; returns the current step
+    const n = D.scenes[cur].steps.length, k = Math.floor(tt / STEP_T), f = ease((tt - k * STEP_T) / MOVE_T);
+    for (const m of picks[cur]) { const p = m.userData, fr = p.from || [0, 0, 0];
+      m.visible = p.step <= k; const s = p.step < k ? 0 : 1 - f; m.position.set(fr[0] * s, fr[1] * s, fr[2] * s); }
+    const w = groups[cur].userData.welds; if (w) w.visible = k >= n;
+    return Math.min(k, n - 1);
+  }
+  function stopPlay() {
+    if (!playing || !cur) return; playing = false; pose(1e6);
+    if (opts.play) opts.play.classList.remove('on');
+    if (opts.caption) opts.caption.textContent = VIEW[cur]?.caption || '';
+  }
+  if (opts.play) opts.play.addEventListener('click', () => {
+    select(null); playing = true; tPlay = performance.now(); opts.play.classList.add('on');
+    labels[cur].forEach(L => { L.d.style.display = 'none'; }); dirty = true;
+  });
+
   // one joint at a time
   const VIEW = opts.views || {};
   let cur = null, W = 0, H = 0;
   function show(key) {
     if (cur) { groups[cur].visible = false; labels[cur].forEach(L => { L.d.style.display = 'none'; }); }
-    select(null); cur = key; groups[key].visible = true;
+    select(null); stopPlay(); cur = key; groups[key].visible = true;
     const b = D.scenes[key].bbox, c = new THREE.Vector3((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2);
     const narrow = box.clientWidth < 600;                 // phones: portrait frame, step back so the joint and its labels fit
     const rad = 0.5 * Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]) * (VIEW[key]?.zoom || 0.62) * (narrow ? 1.45 : 1);
@@ -123,6 +143,12 @@ export async function jointsViewer(box, opts = {}) {
     requestAnimationFrame(frame);
     if (!visible || !W || !H) return;
     const moved = controls.update();
+    if (playing) {
+      const tt = (now - tPlay) / 1000, S = D.scenes[cur], k = pose(tt);
+      if (tt > S.steps.length * STEP_T + 0.8) stopPlay();
+      else if (opts.caption) opts.caption.textContent = `Step ${k + 1} of ${S.steps.length}: ${S.steps[k]}`;
+      dirty = true;
+    }
     if (!(dirty || moved)) return;
     dirty = false; nRender++;
     if (lastDraw && now - lastDraw < 120) { ema = 0.85 * ema + 0.15 * (now - lastDraw);
@@ -131,7 +157,7 @@ export async function jointsViewer(box, opts = {}) {
     lastDraw = now;
     renderer.render(scene, camera);
     const placed = [];                                   // labels stay inside the frame and never sit on each other
-    for (const L of labels[cur]) {
+    for (const L of (playing ? [] : labels[cur])) {
       v3.copy(L.p).project(camera); if (v3.z >= 1) { L.d.style.display = 'none'; continue; }
       L.d.style.display = ''; const w = L.d.offsetWidth + 6, h = L.d.offsetHeight + 4;
       let x = Math.min(Math.max((v3.x + 1) / 2 * W, w / 2), W - w / 2), y = Math.min(Math.max((1 - v3.y) / 2 * H, h / 2 + 50), H - h / 2);
