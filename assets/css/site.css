@@ -167,3 +167,21 @@ footer .in.team b { color: #fff; font-weight: 650; }
   .baimg img { max-height: 46vh; }
   .banums div { min-width: 0; padding: 7px 9px; } .banums b { font-size: 14px; }
 }
+
+/* connections: one joint at a time, true size */
+.jview { height: min(62vh, 560px); background: radial-gradient(900px 460px at 50% 40%, #ffffff 0%, #eef2f6 70%, #e3e8ee 100%); }
+@media (max-width: 900px) { .jview { height: 56vh; min-height: 320px; } }
+.jlab { position: absolute; transform: translate(-50%, -50%); pointer-events: none; white-space: nowrap; font-size: 13px; font-weight: 700;
+  color: #9b1c10; background: rgba(255,255,255,.95); padding: 3px 9px; border-radius: 999px; box-shadow: 0 1px 4px rgba(0,0,0,.18); z-index: 2; }
+.jcard { position: absolute; right: 10px; top: 56px; width: min(300px, calc(100% - 20px)); z-index: 6; background: #fff; border: 1px solid var(--line);
+  border-radius: 12px; box-shadow: 0 6px 24px rgba(16,24,40,.18); padding: 12px 14px; display: none; }
+.jcard h4 { margin: 0 26px 6px 0; font-size: 16px; }
+.jcard table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.jcard td { padding: 5px 0; border-top: 1px solid #eef1f4; vertical-align: top; }
+.jcard td:first-child { color: var(--mute); width: 40%; padding-right: 8px; }
+.jcard .x { position: absolute; right: 8px; top: 6px; border: none; background: none; font-size: 22px; line-height: 1; cursor: pointer; color: var(--mute); }
+@media (max-width: 900px) { .jcard { top: auto; bottom: 8px; left: 8px; right: 8px; width: auto; max-height: 55%; overflow: auto; } }
+.jkey { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 2px 0; font-size: 13px; color: var(--mute); }
+.jkey i { display: inline-block; width: 13px; height: 13px; border-radius: 3px; margin-right: 5px; vertical-align: -2px; border: 1px solid rgba(0,0,0,.2); }
+.jkey i.w { height: 3px; border: none; vertical-align: 3px; }
+.jcap { font-size: 15px; color: var(--ink); font-weight: 600; margin: 12px 2px 0; }

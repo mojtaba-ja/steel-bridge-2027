@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>FAU Steel Bridge 2027</title>
-<meta name="description" content="The FAU Student Steel Bridge 2027 design in 3D: analysis, true-size joints and a step-by-step build guide.">
+<meta name="description" content="The FAU Student Steel Bridge 2027 design in 3D: every tube at true size, the bridge under load, and the team's connections.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/site.css?v=24">
+<link rel="stylesheet" href="assets/css/site.css?v=25">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b2545'/%3E%3Cpath d='M4 22h24M7 22l5-10h8l5 10M12 12l4 10 4-10' stroke='%23f2a541' stroke-width='2.4' fill='none' stroke-linejoin='round'/%3E%3C/svg%3E">
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -31,9 +31,9 @@
   <div class="tip" id="tip"></div>
   <div class="facts"><div class="in">
     <div class="fact"><b>22 ft 5 in</b><span>span</span></div>
-    <div class="fact"><b>220 lb</b><span>steel, from the model</span></div>
-    <div class="fact"><b>0.45 in</b><span>deflection (model)</span></div>
-    <div class="fact"><b>0.15 in</b><span>sway, 50 lb pull</span></div>
+    <div class="fact"><b>279 lb</b><span>steel tubes, from the model</span></div>
+    <div class="fact"><b>0.26 in</b><span>deflection (model)</span></div>
+    <div class="fact"><b>0.12 in</b><span>sway, 50 lb pull</span></div>
   </div></div>
   <div class="hint">Tap a member to see its size</div>
 </header>
@@ -55,6 +55,19 @@
   </section>
 
 
+  <section class="block" id="connections">
+    <h2>Connections</h2>
+    <p class="sub">The team's joints at true size. Tap a part for its sizes.</p>
+    <div class="viewer jview" id="jv">
+      <canvas></canvas>
+      <div class="modes">
+        <span class="seg"><button class="pill on" data-joint="top">Top chord</button><button class="pill" data-joint="bottom">Bottom chord</button><button class="pill" data-joint="splice">Splices</button></span>
+      </div>
+    </div>
+    <div class="jcap" id="jcap"></div>
+    <div class="jkey"><span><i style="background:#e0781c"></i>side assembly (welded)</span><span><i style="background:#4f6fc0"></i>top chord</span><span><i style="background:#3a8cd8"></i>floor beam</span><span><i style="background:#2e9e5c"></i>diagonals</span><span><i style="background:#8d99a8"></i>plates</span><span><i class="w" style="background:#c8261a"></i>welds</span></div>
+  </section>
+
   <section class="block">
     <h2>Why the trusses are above the deck</h2>
     <div class="grid2">
@@ -64,11 +77,11 @@
       <div class="card"><div class="pad">
         <table class="t">
           <tr><th>Rule (2027)</th><th>Limit</th><th>This bridge</th></tr>
-          <tr><td>Deck height<small class="lim">limit 19 to 22 in</small></td><td>19 to 22 in</td><td>22 in</td></tr>
-          <tr><td>Clearance over the river<small class="lim">limit 12 in or more</small></td><td>12 in or more</td><td>19 in</td></tr>
-          <tr><td>Envelope<small class="lim">limit 5 ft x 5 ft</small></td><td>5 ft x 5 ft</td><td>4 ft 6 5/8 in tall</td></tr>
-          <tr><td>Longest member, joint to joint<small class="lim">limit 42 in box</small></td><td>42 in box</td><td>39 in</td></tr>
-          <tr><td>Sway under 50 lb<small class="lim">limit 3/4 in (3/8 in bonus)</small></td><td>3/4 in (3/8 in bonus)</td><td>0.15 in</td></tr>
+          <tr><td>Deck height<small class="lim">limit 19 to 22 in</small></td><td>19 to 22 in</td><td>21 3/4 in</td></tr>
+          <tr><td>Clearance over the river<small class="lim">limit 12 in or more</small></td><td>12 in or more</td><td>17 3/4 in</td></tr>
+          <tr><td>Envelope<small class="lim">limit 5 ft x 5 ft</small></td><td>5 ft x 5 ft</td><td>4 ft 6 1/8 in tall</td></tr>
+          <tr><td>Longest piece<small class="lim">limit 42 in box</small></td><td>42 in box</td><td>40 7/8 in</td></tr>
+          <tr><td>Sway under 50 lb<small class="lim">limit 3/4 in (3/8 in bonus)</small></td><td>3/4 in (3/8 in bonus)</td><td>0.12 in</td></tr>
         </table>
       </div></div>
     </div>
@@ -82,13 +95,19 @@
 </div></footer>
 
 <script type="module">
-import { bridgeViewer } from './assets/js/bridge3d.js?v=24';
+import { bridgeViewer } from './assets/js/bridge3d.js?v=25';
+import { jointsViewer } from './assets/js/joints3d.js?v=25';
 const hero = document.getElementById('hero');
 const lv = document.getElementById('lv');
 const near = (el, fn) => { const io = new IntersectionObserver(es => { if (es[0].isIntersecting) { io.disconnect(); fn(); } }, { rootMargin: '400px 0px' }); io.observe(el); };
 near(lv, () => bridgeViewer(lv, { dark: true, mode: 'staad', autoRotate: false, view: [0.22, 0.3, -1.0], zoom: 0.56, zoomMobile: 0.9, targetY: -2,
   caseButtons: [...lv.querySelectorAll('.pill[data-case]')], stateButtons: [...lv.querySelectorAll('.pill[data-state]')],
   legend: document.getElementById('lvlg'), slider: document.getElementById('lvs'), readout: document.getElementById('lvr') }));
+const jv = document.getElementById('jv');
+near(jv, () => jointsViewer(jv, { buttons: [...jv.querySelectorAll('.pill[data-joint]')], caption: document.getElementById('jcap'), views: {
+  top: { dir: [0.45, -0.38, 1], zoom: 0.42, target: [1.0, -1.0, 0], caption: 'Top chord splice and diagonal gusset' },
+  bottom: { dir: [1, -0.25, 0.6], zoom: 0.58, target: [0, 0.2, 2.2], caption: 'Bottom chord gusset, crossmember and floor beam' },
+  splice: { dir: [0.55, 1.0, -0.6], zoom: 0.85, target: [0, 0.8, 1.9], caption: 'Stringer and bottom chord splices' } } }));
 bridgeViewer(hero, { dark: true, tip: document.getElementById('tip'),
   view: [0.66, 0.36, -0.72], zoom: 0.8, zoomMobile: 1.05, targetY: 2, shiftX: 0.2, shiftY: -0.08, shiftYMobile: 0.02 });
 </script>

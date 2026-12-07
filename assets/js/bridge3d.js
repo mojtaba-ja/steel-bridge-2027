@@ -8,18 +8,19 @@ const ROLE = {
   'top chord':     { c: 0x4f6fc0, name: 'Top chord' },
   'diagonal':      { c: 0x2e9e5c, name: 'Diagonal' },
   'post':          { c: 0x3a8cd8, name: 'Post' },
-  'floor beam':    { c: 0x3a8cd8, name: 'Floor beam' },
-  'bottom chord':  { c: 0xe0781c, name: 'Bottom chord (edge piece)' },
-  'stringer':      { c: 0xe0781c, name: 'Stringer (edge piece)' },
-  'stub':          { c: 0xe0781c, name: 'Stub (edge piece)' },
-  'stringer seat': { c: 0xe0781c, name: 'Stringer seat (edge piece)' },
+  'floor beam':    { c: 0x3a8cd8, name: 'Floor beam (removable)' },
+  'bottom chord':  { c: 0xe0781c, name: 'Bottom chord (side assembly)' },
+  'stringer':      { c: 0xe0781c, name: 'Stringer (side assembly)' },
+  'stub':          { c: 0xe0781c, name: 'Exterior crossmember (side assembly)' },
+  'stringer seat': { c: 0xe0781c, name: 'Stringer bearing (side assembly)' },
   'leg':           { c: 0x8792a2, name: 'Leg' },
   'brace':         { c: 0x6fbf8f, name: 'End brace' },
   'top tie':       { c: 0x3a8cd8, name: 'Top tie' },
   'other':         { c: 0x9aa0a8, name: 'Member' },
 };
-const SEC = { T075X048: '3/4 x 3/4 x 0.048 in tube', T100X048: '1 x 1 x 0.048 in tube', T100X065: '1 x 1 x 0.065 in tube',
-              T125X065: '1 1/4 x 1 1/4 x 0.065 in tube', T150X065: '1 1/2 x 1 1/2 x 0.065 in tube' };
+const SEC = { T075X065: '3/4 x 3/4 x 0.065 in tube (16 gauge)', T200X065: '2 x 2 x 0.065 in tube (16 gauge)', R200X100X065: '2 x 1 x 0.065 in tube (16 gauge), 2 in tall',
+              T075X048: '3/4 x 3/4 x 0.048 in tube', T100X048: '1 x 1 x 0.048 in tube', T100X065: '1 x 1 x 0.065 in tube (16 gauge)',
+              T125X065: '1 1/4 x 1 1/4 x 0.065 in tube (16 gauge)', T150X065: '1 1/2 x 1 1/2 x 0.065 in tube' };
 const ftin = L => { const f = Math.floor(L / 12), i = Math.round(L - 12 * f); return f ? `${f} ft ${i} in` : `${i} in`; };
 function heat(t) {                                   // 0..1 -> blue, light blue, yellow, orange, red
   const s = [[0x2c, 0x7b, 0xb6], [0xab, 0xd9, 0xe9], [0xff, 0xff, 0xbf], [0xfd, 0xae, 0x61], [0xd7, 0x19, 0x1c]];
@@ -117,18 +118,22 @@ export async function bridgeViewer(box, opts = {}) {
     const cone = new THREE.Mesh(new THREE.ConeGeometry(3.2, 5, 4), new THREE.MeshStandardMaterial({ color: 0xf2a541 }));
     cone.position.copy(P[s]).add(new THREE.Vector3(0, -2.5, 0)); staad.add(cone);
   }
+  // deck and pull heights from the model: decking sits on the stringer tops (rule 11.5.1.1)
+  const strM = D.members.find(m => m.role === 'stringer'), strP = strM ? D.joints[String(strM.a)] : [0, 21, 18.5];
+  const yTop = strP[1] + (strM ? Math.max(...(strM.dims || [strM.size])) / 2 : 1), zStr = Math.abs(strP[2]);
+  const yDeck = yTop + 0.6;
   const Lft = parseFloat((D.cases[String(D.worst_case)].title.match(/L ([\d.]+) FT/) || [0, 6.5])[1]);   // D2 spot of the worst case
   const loads = [[120, 156, '1,550 lb'], [Lft * 12, Lft * 12 + 36, '1,050 lb']];  // decking units (rule 11.5): D1 at 10 ft, D2 at L
   const labels = [], vLoad = new THREE.Group(), hLoad = new THREE.Group(); staad.add(vLoad, hLoad);
   for (const [x0, x1, txt, k] of loads.map((l, i) => [...l, i])) {
     const deck = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 1.2, 42), new THREE.MeshStandardMaterial({ color: 0x9aa7b8, transparent: true, opacity: 0.55 }));
-    deck.position.set((x0 + x1) / 2 - 134.4, 22.4 - 26.75, 0); vLoad.add(deck);
-    for (const z of [-12, 12]) vLoad.add(new THREE.ArrowHelper(new THREE.Vector3(0, -1, 0), new THREE.Vector3((x0 + x1) / 2 - 134.4, 22.4 - 26.75 + 22, z), 20, 0xd7191c, 5, 3));
-    labels.push({ p: new THREE.Vector3((x0 + x1) / 2 - 134.4, 22.4 - 26.75 + 25 + 26 * k, 0), text: txt, mode: 'staad', cs: 'v' });
+    deck.position.set((x0 + x1) / 2 - 134.4, yDeck - 26.75, 0); vLoad.add(deck);
+    for (const z of [-12, 12]) vLoad.add(new THREE.ArrowHelper(new THREE.Vector3(0, -1, 0), new THREE.Vector3((x0 + x1) / 2 - 134.4, yDeck - 26.75 + 22, z), 20, 0xd7191c, 5, 3));
+    labels.push({ p: new THREE.Vector3((x0 + x1) / 2 - 134.4, yDeck - 26.75 + 25 + 26 * k, 0), text: txt, mode: 'staad', cs: 'v' });
   }
   // sideways pull: 50 lb at 11 ft 6 in from the west end, on the south stringer (rule 11.4)
-  hLoad.add(new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(138 - 134.4, 21 - 26.75, 19.5), 24, 0xd7191c, 6, 3.5));
-  labels.push({ p: new THREE.Vector3(138 - 134.4, 21 - 26.75 + 5, 46), text: '50 lb sideways', mode: 'staad', cs: 'h' });
+  hLoad.add(new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(138 - 134.4, yTop - 26.75, zStr + 1), 24, 0xd7191c, 6, 3.5));
+  labels.push({ p: new THREE.Vector3(138 - 134.4, yTop - 26.75 + 5, zStr + 27), text: '50 lb sideways', mode: 'staad', cs: 'h' });
   function recolor() {
     defo.forEach((t, i) => { const m = D.members[i], da = dsp[m.a] || [0, 0, 0], db = dsp[m.b] || [0, 0, 0];
       defMesh.setColorAt(i, heat(0.5 * (dv(da) + dv(db)) / dmax)); });
@@ -203,7 +208,7 @@ export async function bridgeViewer(box, opts = {}) {
     if (hit) {
       if (hover !== id) { hover = id; setCol(id, _c.copy(roleCol[id]).lerp(new THREE.Color(0xffc040), 0.6)); dirty = true; }
       const m = D.members[id], L = memL[id];
-      tip.innerHTML = `<b>${(ROLE[m.role] || ROLE.other).name}</b>${SEC[m.sec] || m.sec}, ${ftin(L)} between joints${m.pinned ? ', pinned ends (1 bolt)' : ''}`;
+      tip.innerHTML = `<b>${(ROLE[m.role] || ROLE.other).name}</b>${SEC[m.sec] || m.sec}, ${ftin(L)} between joints${m.role === 'diagonal' ? ', one bolt at each end' : ''}`;
       tip.style.display = 'block'; tip.style.left = (e.clientX - r.left) + 'px'; tip.style.top = (e.clientY - r.top) + 'px';
     } else tip.style.display = 'none';
   }
