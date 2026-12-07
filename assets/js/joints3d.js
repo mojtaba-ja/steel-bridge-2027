@@ -98,9 +98,9 @@ export async function jointsViewer(box, opts = {}) {
   const STEP_T = 1.7, MOVE_T = 1.1; let playing = false, tPlay = 0;
   const ease = x => x < 0 ? 0 : x > 1 ? 1 : 1 - Math.pow(1 - x, 3);
   function pose(tt) {                                     // tt seconds into the animation; returns the current step
-    const n = D.scenes[cur].steps.length, k = Math.floor(tt / STEP_T), f = ease((tt - k * STEP_T) / MOVE_T);
+    const n = (D.scenes[cur].steps || ['']).length, k = Math.floor(tt / STEP_T), f = ease((tt - k * STEP_T) / MOVE_T);
     for (const m of picks[cur]) { const p = m.userData, fr = p.from || [0, 0, 0];
-      m.visible = p.step <= k; const s = p.step < k ? 0 : 1 - f; m.position.set(fr[0] * s, fr[1] * s, fr[2] * s); }
+      const st = p.step || 0; m.visible = st <= k; const s = st < k ? 0 : 1 - f; m.position.set(fr[0] * s, fr[1] * s, fr[2] * s); }
     const w = groups[cur].userData.welds; if (w) w.visible = k >= n;
     return Math.min(k, n - 1);
   }
@@ -109,10 +109,12 @@ export async function jointsViewer(box, opts = {}) {
     if (opts.play) opts.play.classList.remove('on');
     if (opts.caption) opts.caption.textContent = VIEW[cur]?.caption || '';
   }
-  if (opts.play) opts.play.addEventListener('click', () => {
+  function play() {
+    if (!(D.scenes[cur].steps || []).length) return;
     select(null); playing = true; tPlay = performance.now(); opts.play.classList.add('on');
     labels[cur].forEach(L => { L.d.style.display = 'none'; }); dirty = true;
-  });
+  }
+  if (opts.play) opts.play.addEventListener('click', play);
 
   // one joint at a time
   const VIEW = opts.views || {};
@@ -129,6 +131,7 @@ export async function jointsViewer(box, opts = {}) {
     if (VIEW[key]?.target) c.set(...VIEW[key].target);
     controls.target.copy(c); camera.position.copy(c).addScaledVector(v, dist); controls.update();
     (opts.buttons || []).forEach(x => x.classList.toggle('on', x.dataset.joint === key));
+    if (opts.play) opts.play.style.display = (D.scenes[key].steps || []).length ? '' : 'none';
     if (opts.caption) opts.caption.textContent = VIEW[key]?.caption || '';
     dirty = true;
   }
@@ -136,6 +139,7 @@ export async function jointsViewer(box, opts = {}) {
   new ResizeObserver(() => { W = box.clientWidth; H = box.clientHeight; if (!W || !H) return; renderer.setSize(W, H, false); camera.aspect = W / H; camera.updateProjectionMatrix(); dirty = true; }).observe(box);
   W = box.clientWidth; H = box.clientHeight; renderer.setSize(W, H, false); camera.aspect = W / H; camera.updateProjectionMatrix();
   show(opts.start || Object.keys(D.scenes)[0]);
+  if (opts.play && opts.play.dataset.pending) { delete opts.play.dataset.pending; play(); }   // pressed while still loading
 
   let nRender = 0, ema = 16, lastDraw = 0, lastAdj = 0; const v3 = new THREE.Vector3();
   if (location.search.includes('debug')) (window.__viewers = window.__viewers || []).push({ id: box.id, renders: () => nRender, view: (k, o) => { VIEW[k] = Object.assign(VIEW[k] || {}, o); show(k); } });
