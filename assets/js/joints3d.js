@@ -4,9 +4,10 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-const C = { top: 0x4f6fc0, diag: 0x2e9e5c, side: 0xe0781c, fb: 0x3a8cd8, plate: 0x8d99a8, gusset: 0xa9b3bf, clevis: 0x77c497, bolt: 0x2b3038 };
+const C = { top: 0x4f6fc0, diag: 0x2e9e5c, side: 0xe0781c, fb: 0x3a8cd8, plate: 0x8d99a8, gusset: 0xa9b3bf, clevis: 0x77c497, bolt: 0x2b3038, weld: 0xc8261a };
 function colorOf(p) {
   if (p.kind === 'bolt') return C.bolt;
+  if (p.kind === 'weld') return C.weld;
   if (p.kind === 'edge') return C.side;
   if (p.kind === 'gusset') return C.gusset;
   if (p.kind === 'clevis') return C.clevis;
@@ -36,6 +37,15 @@ const INFO = {
   'stringer': ['Stringer', [['Tube', '2 x 1 in, ' + G + ', 2 in tall'], ['Top', '21 3/4 in above the floor'], ['Part of', 'the welded side assembly']]],
   'c1 plate': ['Stringer end plate', [['Plate', '1/8 in, 1 3/4 x 2 in'], ['Tab', '3/4 x 3/4 in, outward at the bottom']]],
   'c2 plate': ['Bottom chord end plate', [['Plate', '1/8 in, 2 x 1 1/4 in'], ['Tab', '3/4 x 3/4 in, inward, centered']]],
+  'weld c4': ['Weld', [['Joins', 'the gusset to the top chord'], ['Where', 'both faces, full 3 in'], ['Made', 'in the shop']]],
+  'weld c3': ['Weld', [['Joins', 'each splice plate to the east piece'], ['Where', 'top and bottom edges'], ['Made', 'in the shop']]],
+  'weld c5': ['Weld', [['Joins', 'the gusset to the bottom chord'], ['Where', 'both faces, full 2 1/2 in'], ['Made', 'in the shop']]],
+  'weld c67': ['Weld', [['Joins', 'the crossmember to the bottom chord'], ['Made', 'in the shop']]],
+  'weld recv': ['Weld', [['Joins', 'the crossmember to the receiving plate'], ['Made', 'in the shop']]],
+  'weld stringer': ['Weld', [['Joins', 'the stringer to the top of the receiving plate'], ['Made', 'in the shop']]],
+  'weld c8': ['Weld', [['Joins', 'the floor beam to its end plate'], ['Where', 'along the tube bottom'], ['Made', 'in the shop']]],
+  'weld c2': ['Weld', [['Joins', 'the end plate to the bottom chord'], ['Where', 'top and bottom of the tube'], ['Made', 'in the shop']]],
+  'weld c1': ['Weld', [['Joins', 'the end plate to the stringer'], ['Where', 'top and bottom of the tube'], ['Made', 'in the shop']]],
   'c1 bolt': ['Stringer splice bolt', [['Bolt', '1/4 in, 3/4 in long'], ['Along', 'the bridge, through both tabs']]],
   'c2 bolt': ['Bottom chord splice bolt', [['Bolt', '1/4 in, 3/4 in long'], ['Along', 'the bridge, through both tabs']]],
 };
@@ -61,7 +71,6 @@ export async function jointsViewer(box, opts = {}) {
   const D = await (await fetch(opts.data || 'assets/models/connections.json')).json();
   const groups = {}, picks = {}, labels = {};
   const mats = {}; const mat = c => mats[c] || (mats[c] = new THREE.MeshStandardMaterial({ color: c, metalness: 0.3, roughness: 0.5, side: THREE.DoubleSide }));
-  const weldMat = new THREE.LineBasicMaterial({ color: 0xc8261a });
   for (const [key, S] of Object.entries(D.scenes)) {
     const g = new THREE.Group(); g.visible = false; scene.add(g); groups[key] = g; picks[key] = [];
     for (const p of S.parts) {
@@ -69,8 +78,6 @@ export async function jointsViewer(box, opts = {}) {
       geo.computeVertexNormals();
       const m = new THREE.Mesh(geo, mat(colorOf(p))); m.userData = p; g.add(m); picks[key].push(m);
     }
-    const wp = []; for (const [a, b] of S.welds) wp.push(...a, ...b);
-    if (wp.length) { const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3)); const wl = new THREE.LineSegments(wg, weldMat); g.add(wl); g.userData.welds = wl; }
     labels[key] = S.labels.map(L => { const d = document.createElement('div'); d.className = 'jlab'; d.textContent = L.t; d.style.display = 'none'; box.appendChild(d); return { p: new THREE.Vector3(...L.p), d }; });
   }
 
@@ -101,7 +108,6 @@ export async function jointsViewer(box, opts = {}) {
     const n = (D.scenes[cur].steps || ['']).length, k = Math.floor(tt / STEP_T), f = ease((tt - k * STEP_T) / MOVE_T);
     for (const m of picks[cur]) { const p = m.userData, fr = p.from || [0, 0, 0];
       const st = p.step || 0; m.visible = st <= k; const s = st < k ? 0 : 1 - f; m.position.set(fr[0] * s, fr[1] * s, fr[2] * s); }
-    const w = groups[cur].userData.welds; if (w) w.visible = k >= n;
     return Math.min(k, n - 1);
   }
   function stopPlay() {

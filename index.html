@@ -6,9 +6,17 @@
 <meta name="robots" content="noindex, nofollow">
 <title>FAU Steel Bridge 2027</title>
 <meta name="description" content="The FAU Student Steel Bridge 2027 design in 3D: every tube at true size, the bridge under load, and the team's connections.">
+<link rel="canonical" href="https://mojtaba-ja.github.io/steel-bridge-2027/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="FAU Steel Bridge 2027">
+<meta property="og:description" content="The FAU Student Steel Bridge 2027 design in 3D: every tube at true size, the bridge under load, and the team's connections.">
+<meta property="og:url" content="https://mojtaba-ja.github.io/steel-bridge-2027/">
+<meta property="og:image" content="https://mojtaba-ja.github.io/steel-bridge-2027/assets/img/preview.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/site.css?v=27">
+<link rel="stylesheet" href="assets/css/site.css?v=28">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b2545'/%3E%3Cpath d='M4 22h24M7 22l5-10h8l5 10M12 12l4 10 4-10' stroke='%23f2a541' stroke-width='2.4' fill='none' stroke-linejoin='round'/%3E%3C/svg%3E">
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -87,30 +95,43 @@
       </div></div>
     </div>
   </section>
+
+  <section class="block" id="team">
+    <h2>Team</h2>
+    <div class="people">
+      <div class="card"><h3>Students</h3>
+        <ul class="names">
+          <li>Ruth Alvarenga</li><li>Grace Cavin<small>design lead</small></li><li>Shawn Clarke</li><li>Vincent D&rsquo;Agostino<small>ASCE FAU president</small></li>
+          <li>Adriana Daroch</li><li>Fox Turso</li><li>Daniel Zelaya</li>
+        </ul></div>
+      <div class="card"><h3>Mentors</h3>
+        <ul class="names one">
+          <li>Dr. Jinwoo Jang<small>faculty mentor</small></li><li>Mojtaba Jafarian Abyaneh<small>Ph.D. candidate</small></li>
+        </ul></div>
+    </div>
+  </section>
 </main>
 
 <footer><div class="in team">
-  <div><b>FAU ASCE Student Steel Bridge Team</b></div>
-  <div>Team: Ruth Alvarenga, Grace Cavin, Shawn Clarke, Adriana Daroch, Fox Turso, Daniel Zelaya</div>
-  <div>Mentors: Dr. Jinwoo Jang, Mojtaba Jafarian Abyaneh</div>
+  <div><b>FAU ASCE Student Steel Bridge Team</b> &middot; Florida Atlantic University</div>
 </div></footer>
 
 <script type="module">
-import { bridgeViewer } from './assets/js/bridge3d.js?v=27';
-import { jointsViewer } from './assets/js/joints3d.js?v=27';
+import { bridgeViewer } from './assets/js/bridge3d.js?v=28';
+import { jointsViewer } from './assets/js/joints3d.js?v=28';
 const hero = document.getElementById('hero');
 const lv = document.getElementById('lv');
 const near = (el, fn) => { const io = new IntersectionObserver(es => { if (es[0].isIntersecting) { io.disconnect(); fn(); } }, { rootMargin: '400px 0px' }); io.observe(el); };
-near(lv, () => bridgeViewer(lv, { data: 'assets/models/bridge.json?v=27', dark: true, mode: 'staad', autoRotate: false, view: [0.22, 0.3, -1.0], zoom: 0.56, zoomMobile: 0.9, targetY: -2,
+near(lv, () => bridgeViewer(lv, { data: 'assets/models/bridge.json?v=28', dark: true, mode: 'staad', autoRotate: false, view: [0.22, 0.3, -1.0], zoom: 0.56, zoomMobile: 0.9, targetY: -2,
   caseButtons: [...lv.querySelectorAll('.pill[data-case]')], stateButtons: [...lv.querySelectorAll('.pill[data-state]')],
   legend: document.getElementById('lvlg'), slider: document.getElementById('lvs'), readout: document.getElementById('lvr') }));
 const jv = document.getElementById('jv');
 const jplay = document.getElementById('jplay'); const early = () => { jplay.dataset.pending = '1'; }; jplay.addEventListener('click', early);
-near(jv, () => jointsViewer(jv, { data: 'assets/models/connections.json?v=27', buttons: [...jv.querySelectorAll('.pill[data-joint]')], play: jplay, caption: document.getElementById('jcap'), views: {
+near(jv, () => jointsViewer(jv, { data: 'assets/models/connections.json?v=28', buttons: [...jv.querySelectorAll('.pill[data-joint]')], play: jplay, caption: document.getElementById('jcap'), views: {
   top: { dir: [0.45, -0.38, 1], zoom: 0.42, target: [1.0, -1.0, 0], caption: 'Top chord splice and diagonal gusset' },
   bottom: { dir: [1, -0.25, 0.6], zoom: 0.58, target: [0, 0.2, 2.2], caption: 'Bottom chord gusset, crossmember and floor beam' },
   splice: { dir: [0.55, 1.0, -0.6], zoom: 0.85, target: [0, 0.8, 1.9], caption: 'Stringer and bottom chord splices' } } }));
-bridgeViewer(hero, { data: 'assets/models/bridge.json?v=27', dark: true, tip: document.getElementById('tip'),
+bridgeViewer(hero, { data: 'assets/models/bridge.json?v=28', dark: true, tip: document.getElementById('tip'),
   view: [0.66, 0.36, -0.72], zoom: 0.8, zoomMobile: 1.05, targetY: 2, shiftX: 0.2, shiftY: -0.08, shiftYMobile: 0.02 });
 </script>
 </body>
