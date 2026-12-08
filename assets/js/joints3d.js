@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const C = { top: 0x4f6fc0, diag: 0x2e9e5c, side: 0xe0781c, fb: 0x3a8cd8, plate: 0x8d99a8, gusset: 0xa9b3bf, clevis: 0x77c497, bolt: 0x2b3038, weld: 0xc8261a };
 function colorOf(p) {
@@ -26,7 +27,7 @@ const INFO = {
   'c5 gusset': ['Bottom gusset', [['Plate', '1/8 in, 2 1/2 in wide, 1 1/4 in tall'], ['Welded', 'on the bottom chord, both faces'], ['Holes', '2, 1 9/16 in apart, 3/4 in above the chord']]],
   'diag 1': ['Diagonal', [['Tube', '1 x 1 in, ' + G], ['Each end', '7/16 in slot, 1 in deep'], ['Ends', 'one 1/4 in bolt each']]],
   'diag 075': ['Diagonal', [['Tube', '3/4 x 3/4 in, ' + G], ['Each end', '7/16 in slot, 1 in deep'], ['Ends', 'one 1/4 in bolt each']]],
-  'clevis': ['Clevis plates', [['Plates', 'two per diagonal end, 1/8 in, as wide as the tube'], ['Fit', 'in the slot, 3/16 in apart'], ['Hold', 'the gusset between them'], ['Welded', 'along both slot edges']]],
+  'clevis': ['Clevis plates', [['Plates', 'two per diagonal end, 1/8 in, as wide as the tube'], ['Fit', 'in the slot, 3/16 in apart'], ['Hold', 'the gusset between them'], ['Free end', 'corners clipped 1/4 in, clear of the gusset welds'], ['Welded', 'along both slot edges']]],
   'weld clevis': ['Weld', [['Joins', 'each clevis plate to the slot edges'], ['Where', 'both slotted walls, 1 in long'], ['Made', 'in the shop']]],
   'diag bolt': ['Diagonal bolt', [['Bolt', '1/4 in, 1 in long'], ['Through', 'both clevis plates and the gusset']]],
   'bc': ['Bottom chord', [['Tube', '1 1/4 x 1 1/4 in, ' + G], ['Part of', 'the welded side assembly']]],
@@ -52,17 +53,29 @@ const INFO = {
 };
 
 const CUT_T = 1.2, CUT_COLOR = 0x8e5bd6;                  // drilled or cut-out material: slide-out time, colour
+const CREASE = 28;                                         // degrees: sharper corners stay crisp (and get an edge line), rounder ones shade smooth
+const GROW_T = 0.7;                                        // seconds a weld bead takes to run along its seam
+function finish(c, lite) {                                       // painted tubes (clear coat), bare steel plates, dark bolts, welds
+  if (c === C.bolt) return { metalness: 0.75, roughness: 0.36 };
+  if (c === C.weld) return { metalness: 0.3, roughness: 0.6 };
+  if (c === C.plate || c === C.gusset) return { metalness: 0.85, roughness: 0.3 };
+  return lite ? { metalness: 0.12, roughness: 0.4 } : { metalness: 0.12, roughness: 0.42, clearcoat: 0.6, clearcoatRoughness: 0.2 };
+}
 export async function jointsViewer(box, opts = {}) {
   const canvas = box.querySelector('canvas');
   const coarse = matchMedia('(pointer: coarse)').matches;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   const prMax = Math.min(window.devicePixelRatio, coarse ? 1.5 : 2); let pr = prMax; renderer.setPixelRatio(pr);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  const shadows = !coarse;                               // soft shadows on desktop only; phones stay light
+  if (shadows) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; }
   const scene = new THREE.Scene();
   scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
-  const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(-3, 8, 6); scene.add(sun);
+  const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(-3, 8, 6); scene.add(sun); scene.add(sun.target);
+  const SUN_DIR = new THREE.Vector3(-3, 8, 6).normalize();
+  if (shadows) { sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.012; sun.shadow.radius = 3; }
   scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 0.6));
-  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 500);
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 500); camera.layers.enable(1);   // layer 1: edge lines
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true; controls.dampingFactor = 0.08; controls.screenSpacePanning = true;
   let dirty = true; controls.addEventListener('change', () => { dirty = true; });
@@ -77,22 +90,26 @@ export async function jointsViewer(box, opts = {}) {
   }
   const groups = {}, picks = {}, labels = {}, notes = {}, dims = {}, byName = {}, cuts = {};
   const cutMat = new THREE.MeshStandardMaterial({ color: CUT_COLOR, metalness: 0.1, roughness: 0.55, side: THREE.DoubleSide });
-  const mats = {}; const mat = c => mats[c] || (mats[c] = new THREE.MeshStandardMaterial({ color: c, metalness: 0.3, roughness: 0.5, side: THREE.DoubleSide }));
+  const Mat = coarse ? THREE.MeshStandardMaterial : THREE.MeshPhysicalMaterial;   // phones: the lighter shader (no clear coat)
+  const mats = {}; const mat = c => mats[c] || (mats[c] = new Mat({ color: c, side: THREE.DoubleSide, shadowSide: THREE.BackSide, ...finish(c, coarse) }));
+  const edgeMat = new THREE.LineBasicMaterial({ color: 0x18202b, transparent: true, opacity: 0.42 });
   for (const [key, S] of Object.entries(D.scenes)) {
     const g = new THREE.Group(); g.visible = false; scene.add(g); groups[key] = g; picks[key] = [];
     for (const p of S.parts) {
-      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(p.mesh.v, 3)); geo.setIndex(p.mesh.f);
-      geo.computeVertexNormals();
-      const m = new THREE.Mesh(geo, mat(colorOf(p))); m.userData = p; g.add(m); picks[key].push(m);
+      const raw = new THREE.BufferGeometry(); raw.setAttribute('position', new THREE.Float32BufferAttribute(p.mesh.v, 3)); raw.setIndex(p.mesh.f);
+      const m = new THREE.Mesh(toCreasedNormals(raw, CREASE * Math.PI / 180), mat(colorOf(p))); m.userData = p; g.add(m); picks[key].push(m);
+      m.castShadow = m.receiveShadow = shadows;
+      if (p.kind !== 'weld') { const e = new THREE.LineSegments(new THREE.EdgesGeometry(raw, CREASE), edgeMat); e.layers.set(1); e.raycast = () => {}; m.add(e); }
+      if (p.line) { m.matrixAutoUpdate = false; m.userData.p0 = new THREE.Vector3(...p.line[0]); m.userData.d = new THREE.Vector3(...p.line[1]).sub(m.userData.p0).normalize(); }
     }
     byName[key] = Object.fromEntries(picks[key].map(m => [m.userData.name, m]));
     cuts[key] = (S.cuts || []).map(c => {                 // drilled or cut-out material: fills its hole, then slides out
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(c.mesh.v, 3)); geo.setIndex(c.mesh.f);
-      geo.computeVertexNormals(); const m = new THREE.Mesh(geo, cutMat); m.visible = false; g.add(m);
+      const m = new THREE.Mesh(toCreasedNormals(geo, CREASE * Math.PI / 180), cutMat); m.visible = false; m.castShadow = shadows; g.add(m);
       return { m, of: c.of, step: c.step, exit: new THREE.Vector3(...c.exit) };
     });
     const mk = (t, cls) => { const d = document.createElement('div'); d.className = cls; d.textContent = t; d.style.display = 'none'; box.appendChild(d); return d; };
-    const nm = s => (s || '').replace('@hole', '');           // a note or dimension rides along with its part
+    const nm = s => (s || '').replace('@hole', '').replace('@edge', '');           // a note or dimension rides along with its part
     labels[key] = S.labels.map(L => ({ p: new THREE.Vector3(...L.p), on: nm(L.on), d: mk(L.t, 'jlab') }));
     notes[key] = (S.notes || []).map(N => ({ step: N.step, p: new THREE.Vector3(...N.p), on: nm(N.on), d: mk(N.t, 'jlab') }));
     dims[key] = (S.dims || []).map(M => ({ step: M.step, a: new THREE.Vector3(...M.a), b: new THREE.Vector3(...M.b), o: new THREE.Vector3(...M.o), on: nm(M.on[0]), d: mk(M.t, 'jlab jdim') }));
@@ -131,6 +148,13 @@ export async function jointsViewer(box, opts = {}) {
       const o = K[i][1], a = i ? K[i - 1][1] : [o[0] + K[i][2][0], o[1] + K[i][2][1], o[2] + K[i][2][2]], t = K[i][0] < k ? 1 : f;
       m.visible = !(i === 0 && K[0][3] && K[0][0] === k && !held);   // a weld appears once its pieces sit together
       m.position.set(a[0] + (o[0] - a[0]) * t, a[1] + (o[1] - a[1]) * t, a[2] + (o[2] - a[2]) * t);
+      if (p.line) {                                       // ... and runs along its seam
+        const gg = i === 0 && K[0][3] && K[0][0] === k ? ease(Math.min(1, Math.max(0.02, (tt - k * STEP_T - MOVE_T) / GROW_T))) : 1;
+        const { p0, d } = p, s1 = gg - 1, M = m.matrix;
+        M.set(1 + s1 * d.x * d.x, s1 * d.x * d.y, s1 * d.x * d.z, 0, s1 * d.y * d.x, 1 + s1 * d.y * d.y, s1 * d.y * d.z, 0,
+              s1 * d.z * d.x, s1 * d.z * d.y, 1 + s1 * d.z * d.z, 0, 0, 0, 0, 1);
+        const q = p0.clone().applyMatrix4(M); M.setPosition(m.position.x + p0.x - q.x, m.position.y + p0.y - q.y, m.position.z + p0.z - q.z);
+      }
     }
     const ph = tt - k * STEP_T, g = ease(Math.min(1, Math.max(0, (ph - MOVE_T) / CUT_T)));
     for (const c of cuts[cur]) {                          // its step: in place while the piece arrives, then out it comes
@@ -193,6 +217,12 @@ export async function jointsViewer(box, opts = {}) {
     if (cur) { groups[cur].visible = false; allOver(cur).forEach(L => { L.d.style.display = 'none'; }); gsv.innerHTML = ''; }
     select(null); stopPlay(false); camAnim = null; camStep = -1; cur = key; groups[key].visible = true;
     const [c, p] = restFrame(key, new THREE.Vector3(...(VIEW[key]?.dir || [0.6, 0.5, 1])).normalize());
+    if (shadows) {                                        // the sun's shadow box covers the joint and its shop places
+      const b = D.scenes[key].bbox, cc = new THREE.Vector3((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2);
+      const R = 0.5 * Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]) + 7, sc = sun.shadow.camera;
+      sun.target.position.copy(cc); sun.position.copy(cc).addScaledVector(SUN_DIR, 3 * R);
+      sc.left = sc.bottom = -R; sc.right = sc.top = R; sc.near = 0.5; sc.far = 6 * R; sc.updateProjectionMatrix();
+    }
     controls.target.copy(c); camera.position.copy(p); controls.update();
     (opts.buttons || []).forEach(x => x.classList.toggle('on', x.dataset.joint === key));
     if (opts.play) opts.play.style.display = (D.scenes[key].steps || []).length ? '' : 'none';
@@ -217,8 +247,10 @@ export async function jointsViewer(box, opts = {}) {
   const occRT = new THREE.WebGLRenderTarget(OW, OH), occMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
   function occupancy() {                                  // which screen cells the parts cover (tiny render, read back)
     const oh = Math.max(30, Math.round(OW * H / W)); if (oh !== OH) { OH = oh; occRT.setSize(OW, OH); occ = new Uint8Array(OW * OH * 4); }
+    camera.layers.disable(1); renderer.shadowMap.autoUpdate = false;
     scene.overrideMaterial = occMat; renderer.setRenderTarget(occRT); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(scene, camera);
     renderer.readRenderTargetPixels(occRT, 0, 0, OW, OH, occ); renderer.setRenderTarget(null); scene.overrideMaterial = null;
+    camera.layers.enable(1); renderer.shadowMap.autoUpdate = true;
     let n = 0, sx = 0, sy = 0;
     for (let j = 0; j < OH; j++) for (let i = 0; i < OW; i++) if (occ[(j * OW + i) * 4 + 3]) { n++; sx += i; sy += OH - 1 - j; }
     ocx = n ? (sx / n + 0.5) * W / OW : W / 2; ocy = n ? (sy / n + 0.5) * H / OH : H / 2;
