@@ -121,10 +121,10 @@ footer .in.team b { color: #fff; font-weight: 650; }
 .seg .pill:first-child { border-radius: 999px 0 0 999px; }
 .seg .pill:last-child { border-radius: 0 999px 999px 0; border-left: none; }
 .loadbar { display: flex; align-items: center; gap: 14px; margin: 12px 4px 0; flex-wrap: wrap; }
-.loadbar input[type=range] { flex: 1 1 200px; accent-color: var(--navy); height: 28px; cursor: pointer; }
-.loadbar .lplay { flex: none; min-width: 112px; background: var(--navy); border-color: var(--navy); color: #fff; }
-.loadbar .lplay:hover { background: var(--navy2); }
-.loadbar span { font-size: 15px; color: var(--mute); min-width: 280px; }
+.loadbar input[type=range] { flex: 1 1 200px; accent-color: #d7191c; height: 28px; cursor: pointer; }
+.loadbar .lplay { flex: none; min-width: 112px; background: #b03020; border-color: #b03020; color: #fff; }
+.loadbar .lplay.on { background: #7a1f15; border-color: #7a1f15; }
+.loadbar span { font-size: 15px; color: var(--mute); min-width: 350px; font-variant-numeric: tabular-nums; }
 .loadbar span b { color: var(--ink); font-size: 18px; }
 .loadview .viewer .pill { color: #dfe8f5; background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.22); }
 .loadview .viewer .pill.on { background: #fff; color: var(--navy); border-color: #fff; }
