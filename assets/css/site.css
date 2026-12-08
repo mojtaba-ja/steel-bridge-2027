@@ -182,6 +182,12 @@ footer .in.team b { color: #fff; font-weight: 650; }
 @media (max-width: 900px) { .jview { height: 56vh; min-height: 320px; } }
 .jlab { position: absolute; transform: translate(-50%, -50%); pointer-events: none; white-space: nowrap; font-size: 13px; font-weight: 700;
   color: #9b1c10; background: rgba(255,255,255,.95); padding: 3px 9px; border-radius: 999px; box-shadow: 0 1px 4px rgba(0,0,0,.18); z-index: 2; }
+.jdim { font-size: 12px; padding: 2px 8px; }
+.jsvg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; overflow: visible; }
+.jsvg .ld { stroke: #9b1c10; stroke-width: 1.3; opacity: .8; }
+.jsvg .dot { fill: #9b1c10; stroke: #fff; stroke-width: 1; }
+.jsvg .dm { stroke: #9b1c10; stroke-width: 1.4; }
+.jsvg .ex { stroke: #9b1c10; stroke-width: 1; opacity: .55; }
 .jcard { position: absolute; right: 10px; top: 56px; width: min(300px, calc(100% - 20px)); z-index: 6; background: #fff; border: 1px solid var(--line);
   border-radius: 12px; box-shadow: 0 6px 24px rgba(16,24,40,.18); padding: 12px 14px; display: none; }
 .jcard h4 { margin: 0 26px 6px 0; font-size: 16px; }
