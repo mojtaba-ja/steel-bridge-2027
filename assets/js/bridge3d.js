@@ -97,8 +97,15 @@ export async function bridgeViewer(box, opts = {}) {
   // STAAD view: deformed line model colored by displacement, nodes, supports, deck loads
   const CASES = { v: { id: String(D.worst_case), amp: opts.exaggerate || 40 }, h: { id: '2', amp: 150 } };
   let caseKey = 'v', dsp = D.cases[CASES.v.id].d, dmax = 0, showLoad = true;
-  let manual = false, seen = false, fNow = 0, fFrom = 0;   // the load rises once to its level and stays (no back and forth)
-  const RAMP = 1500, smooth = x => x * x * (3 - 2 * x);
+  // the load bar works like a video: the load rises once to its level and holds; Play, Pause, Continue; drag to any level
+  let seen = false, running = false, fNow = 0, fFrom = 0, fGoal = 1, dur = 1;
+  const FULL = 3000, smooth = x => x * x * (3 - 2 * x);  // ms for zero to the full load
+  function loadUI() {
+    if (!opts.loadPlay) return; const mid = showLoad && fNow > 0.005 && fNow < 0.995;
+    opts.loadPlay.innerHTML = running ? '&#10074;&#10074; Pause' : mid ? '&#9654; Continue' : '&#9654; Play';
+    opts.loadPlay.classList.toggle('on', running);
+  }
+  function runTo(goal) { fFrom = fNow; fGoal = goal; dur = Math.max(300, FULL * Math.abs(goal - fFrom)); t0 = performance.now(); running = true; dirty = true; loadUI(); }
   // deflection = vertical movement (2,600 lb case), sway = movement across the bridge (50 lb case), as the rules measure them
   let comp = 1; const dv = v => Math.abs((v || [0, 0, 0])[comp]);
   const dmaxOf = d => { let m = 0; for (const v of Object.values(d)) m = Math.max(m, dv(v)); return m; };
@@ -144,7 +151,7 @@ export async function bridgeViewer(box, opts = {}) {
   }
   function setCase(k) {
     caseKey = k; comp = k === 'v' ? 1 : 2; dsp = D.cases[CASES[k].id].d; dmax = dmaxOf(dsp); recolor();
-    vLoad.visible = k === 'v'; hLoad.visible = k === 'h'; t0 = performance.now(); fNow = fFrom = 0; manual = false;   // a new load starts from zero
+    vLoad.visible = k === 'v'; hLoad.visible = k === 'h'; fNow = 0; runTo(showLoad ? 1 : 0);   // a new load starts from zero
     (opts.caseButtons || []).forEach(b => b.classList.toggle('on', b.dataset.case === k));
     if (opts.legend) opts.legend.innerHTML = (k === 'v' ? 'Shape x40' : 'Shape x150') +
       `<span class="scale"></span>0 to ${dmax.toFixed(2)} in`;
@@ -190,11 +197,15 @@ export async function bridgeViewer(box, opts = {}) {
   }
   (opts.modeButtons || []).forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
   (opts.caseButtons || []).forEach(b => b.addEventListener('click', () => { if (mode !== 'staad') setMode('staad'); setCase(b.dataset.case); }));
-  const setState = st => { showLoad = st === 'after'; manual = false; fFrom = fNow; t0 = performance.now(); dirty = true;
-    (opts.stateButtons || []).forEach(x => x.classList.toggle('on', x.dataset.state === st)); };
+  const stateOn = st => (opts.stateButtons || []).forEach(x => x.classList.toggle('on', x.dataset.state === st));
+  const setState = st => { showLoad = st === 'after'; stateOn(st); runTo(showLoad ? 1 : 0); };
   (opts.stateButtons || []).forEach(b => b.addEventListener('click', () => setState(b.dataset.state)));
-  if (opts.slider) opts.slider.addEventListener('input', () => { manual = true; showLoad = true; fNow = +opts.slider.value / 100; dirty = true;
-    (opts.stateButtons || []).forEach(x => x.classList.toggle('on', x.dataset.state === 'after')); });
+  if (opts.slider) opts.slider.addEventListener('input', () => { running = false; showLoad = true; fNow = +opts.slider.value / 100; dirty = true; stateOn('after'); loadUI(); });
+  if (opts.loadPlay) opts.loadPlay.addEventListener('click', () => {
+    if (running) { running = false; dirty = true; loadUI(); return; }            // pause at this load
+    if (!showLoad || fNow >= 0.995) fNow = 0;                                      // play again from zero
+    showLoad = true; stateOn('after'); runTo(1);
+  });
   setMode(mode); setCase('v');
 
   // tooltip
@@ -242,12 +253,13 @@ export async function bridgeViewer(box, opts = {}) {
   function frame(now) {
     requestAnimationFrame(frame);
     if (!vis.visible || !W || !H) return;
-    if (mode === 'staad' && !seen) { seen = true; fNow = fFrom = 0; t0 = now; }   // first time on screen: apply the load once
-    const animLoad = mode === 'staad' && !manual && now - t0 < RAMP + 50;
-    if (mode === 'staad' && (animLoad || dirty)) {   // the load eases to its level, then holds; the slider sets any level
-      const f = manual ? +opts.slider.value / 100 : fFrom + ((showLoad ? 1 : 0) - fFrom) * smooth(Math.min(1, (now - t0) / RAMP)); fNow = f;
+    if (mode === 'staad' && !seen) { seen = true; fNow = 0; runTo(showLoad ? 1 : 0); t0 = now; }   // first time on screen: apply the load once
+    const animLoad = mode === 'staad' && running;
+    if (mode === 'staad' && (animLoad || dirty)) {   // the load eases to its level, then holds
+      if (running) { const u = Math.min(1, (now - t0) / dur); fNow = fFrom + (fGoal - fFrom) * smooth(u); if (u >= 1) { running = false; loadUI(); } }
+      const f = fNow;
       deform(CASES[caseKey].amp * f);
-      if (opts.slider && !manual) opts.slider.value = Math.round(f * 100);
+      if (opts.slider) opts.slider.value = Math.round(f * 100);
       if (opts.readout) opts.readout.innerHTML = `<b>${(dmax * f).toFixed(2)} in</b> ${caseKey === 'v' ? 'deflection' : 'sway'} at ${Math.round(f * 100)}% of the ${caseKey === 'v' ? '2,600 lb load' : '50 lb pull'}`;
     }
     if (sway) {                                       // slow look left and right around the start view

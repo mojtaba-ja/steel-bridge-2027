@@ -121,7 +121,9 @@ footer .in.team b { color: #fff; font-weight: 650; }
 .seg .pill:first-child { border-radius: 999px 0 0 999px; }
 .seg .pill:last-child { border-radius: 0 999px 999px 0; border-left: none; }
 .loadbar { display: flex; align-items: center; gap: 14px; margin: 12px 4px 0; flex-wrap: wrap; }
-.loadbar input[type=range] { flex: 1 1 260px; accent-color: var(--navy); height: 28px; cursor: pointer; }
+.loadbar input[type=range] { flex: 1 1 200px; accent-color: var(--navy); height: 28px; cursor: pointer; }
+.loadbar .lplay { flex: none; min-width: 112px; background: var(--navy); border-color: var(--navy); color: #fff; }
+.loadbar .lplay:hover { background: var(--navy2); }
 .loadbar span { font-size: 15px; color: var(--mute); min-width: 280px; }
 .loadbar span b { color: var(--ink); font-size: 18px; }
 .loadview .viewer .pill { color: #dfe8f5; background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.22); }
@@ -141,6 +143,7 @@ footer .in.team b { color: #fff; font-weight: 650; }
   .loadview .seg .pill { flex: 1; padding: 7px 6px; font-size: 13px; }
   .loadview .viewer .legend { font-size: 11px; left: 8px; right: 8px; bottom: 8px; }
   .loadbar span { min-width: 0; font-size: 14px; }
+  .loadbar { gap: 10px; } .loadbar input[type=range] { flex-basis: 120px; } .loadbar .lplay { min-width: 104px; padding: 7px 10px; }
   table.t { font-size: 13.5px; }
   table.t th, table.t td { padding: 8px 8px; }
   table.t td:nth-child(n+2), table.t th:nth-child(n+2) { white-space: nowrap; }
