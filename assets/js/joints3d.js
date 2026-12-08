@@ -138,6 +138,8 @@ export async function jointsViewer(box, opts = {}) {
 
   // put together: the parts arrive in the team's assembly order, one step at a time (data: step, from)
   const STEP_T = 3.0, MOVE_T = 1.1; let playing = false, tPlay = 0;   // each step: move, then hold so its note can be read
+  const HOLD = MOVE_T + Math.max(GROW_T, CUT_T) + 0.05;   // a step at rest: moved, welded, cut out, notes showing
+  let pauseAt = null, shownT = -1;                        // pauseAt: the time Put together stops at (Pause, Back, Next)
   const ease = x => x < 0 ? 0 : x > 1 ? 1 : 1 - Math.pow(1 - x, 3);
   function pose(tt) {                                     // tt seconds into the animation; returns the current step
     const n = (D.scenes[cur].steps || ['']).length, k = Math.floor(tt / STEP_T), f = ease((tt - k * STEP_T) / MOVE_T), held = tt - k * STEP_T >= MOVE_T;
@@ -163,16 +165,36 @@ export async function jointsViewer(box, opts = {}) {
     }
     return Math.min(k, n - 1);
   }
+  function playUI() {                                    // the red button: Put together, Pause while it plays, Continue when paused
+    const st = !playing ? 0 : pauseAt == null ? 1 : 2;
+    if (opts.play) { opts.play.innerHTML = ['&#9654; Put together', '&#10074;&#10074; Pause', '&#9654; Continue'][st]; opts.play.classList.toggle('on', st === 1); }
+    if (opts.stepBox) opts.stepBox.hidden = !st;
+  }
+  const curT = () => { const r = frozen ?? (performance.now() - tPlay) / 1000; return pauseAt == null ? r : Math.min(r, pauseAt); };
+  function goTo(t, hold) { tPlay = performance.now() - t * 1000; pauseAt = hold; shownT = -1; dirty = true; playUI(); }
   function stopPlay(back = true) {
-    if (!playing || !cur) return; playing = false; pose(1e6); if (back) camTo(restFrame(cur, restDir()));
-    if (opts.play) opts.play.classList.remove('on');
+    if (!playing || !cur) return; playing = false; pauseAt = null; pose(1e6); if (back) camTo(restFrame(cur, restDir()));
+    playUI();
     if (opts.caption) opts.caption.textContent = VIEW[cur]?.caption || '';
   }
   function play() {
     if (!(D.scenes[cur].steps || []).length) return;
-    select(null); playing = true; tPlay = performance.now(); camStep = -1; opts.play.classList.add('on'); dirty = true;
+    select(null); playing = true; pauseAt = null; shownT = -1; tPlay = performance.now(); camStep = -1; dirty = true; playUI();
   }
-  if (opts.play) opts.play.addEventListener('click', play);
+  function playBtn() {
+    if (!playing) return play();
+    const t = curT();
+    if (pauseAt == null) { pauseAt = Math.max(t, Math.floor(t / STEP_T) * STEP_T + HOLD); dirty = true; playUI(); }   // finish this step's motion, then hold
+    else goTo(t, null);                                   // continue from here
+  }
+  function stepBy(d) {                                    // Back replays the step before, Next plays the next one; both then hold
+    if (!playing) return; const n = D.scenes[cur].steps.length, k = Math.max(0, Math.min(Math.floor(curT() / STEP_T), n - 1) + d);
+    if (k >= n) { stopPlay(); return; }
+    goTo(k * STEP_T, k * STEP_T + HOLD);
+  }
+  if (opts.play) opts.play.addEventListener('click', playBtn);
+  if (opts.back) opts.back.addEventListener('click', () => stepBy(-1));
+  if (opts.next) opts.next.addEventListener('click', () => stepBy(1));
   let labelsOn = true;                                    // Labels button: hides every label, note and dimension
   if (opts.labelsBtn) opts.labelsBtn.addEventListener('click', () => {
     labelsOn = !labelsOn; opts.labelsBtn.classList.toggle('on', labelsOn); opts.labelsBtn.setAttribute('aria-pressed', String(labelsOn)); dirty = true;
@@ -232,7 +254,7 @@ export async function jointsViewer(box, opts = {}) {
   (opts.buttons || []).forEach(x => x.addEventListener('click', () => show(x.dataset.joint)));
   new ResizeObserver(() => { W = box.clientWidth; H = box.clientHeight; if (!W || !H) return; renderer.setSize(W, H, false); camera.aspect = W / H; camera.updateProjectionMatrix(); dirty = true; }).observe(box);
   W = box.clientWidth; H = box.clientHeight; renderer.setSize(W, H, false); camera.aspect = W / H; camera.updateProjectionMatrix();
-  show(opts.start || Object.keys(D.scenes)[0]);
+  show(opts.start || Object.keys(D.scenes)[0]); playUI();
   if (opts.play && opts.play.dataset.pending) { delete opts.play.dataset.pending; play(); }   // pressed while still loading
 
   let nRender = 0, ema = 16, lastDraw = 0, lastAdj = 0; const v3 = new THREE.Vector3();
@@ -330,7 +352,8 @@ export async function jointsViewer(box, opts = {}) {
     gsv.innerHTML = out.join('');
   }
   if (location.search.includes('debug')) (window.__viewers = window.__viewers || []).push({ id: box.id, renders: () => nRender, view: (k, o) => { VIEW[k] = Object.assign(VIEW[k] || {}, o); show(k); }, cam: () => ({ p: camera.position.toArray(), t: controls.target.toArray(), aspect: camera.aspect, W, H, anim: !!camAnim }),
-    seek: t => { if (t == null) { frozen = null; stopPlay(); return; } select(null); frozen = t; playing = true; dirty = true; } });
+    seek: t => { if (t == null) { frozen = null; stopPlay(); return; } select(null); frozen = t; playing = true; shownT = -1; dirty = true; },
+    state: () => ({ playing, pauseAt, t: playing ? curT() : null, step: stepNow, hold: holdNow, renders: nRender }) });
   function frame(now) {
     requestAnimationFrame(frame);
     if (!visible || !W || !H) return;
@@ -341,12 +364,15 @@ export async function jointsViewer(box, opts = {}) {
     }
     const moved = controls.update();
     if (playing) {
-      const tt = frozen ?? (now - tPlay) / 1000, S = D.scenes[cur], k = pose(tt);
-      if (k !== camStep) { camStep = k; focusStep(k); }
-      stepNow = k; holdNow = tt - k * STEP_T > MOVE_T + 0.05;
-      if (tt > S.steps.length * STEP_T + 0.6) stopPlay();
-      else if (opts.caption) opts.caption.textContent = `Step ${k + 1} of ${S.steps.length}: ${S.steps[k]}`;
-      dirty = true;
+      const tt = curT();
+      if (tt !== shownT) {                                // paused: nothing moves, so nothing is drawn until the view turns
+        shownT = tt; const S = D.scenes[cur], k = pose(tt);
+        if (k !== camStep) { camStep = k; focusStep(k); }
+        stepNow = k; holdNow = tt - k * STEP_T > MOVE_T + 0.05;
+        if (tt > S.steps.length * STEP_T + 0.6) stopPlay();
+        else if (opts.caption) opts.caption.textContent = `Step ${k + 1} of ${S.steps.length}: ${S.steps[k]}`;
+        dirty = true;
+      }
     }
     if (!(dirty || moved)) return;
     dirty = false; nRender++;
