@@ -18,15 +18,16 @@ function colorOf(p) {
 }
 const G = '0.065 in wall (16 gauge)';
 const INFO = {
-  'tc west': ['Top chord', [['Tube', '2 x 2 in, ' + G], ['Pieces', '6 per side, longest 40.90 in']]],
+  'tc west': ['Top chord', [['Tube', '2 x 2 in, ' + G], ['Pieces', '6 per side']]],
   'tc east': ['Top chord', [['Tube', '2 x 2 in, ' + G], ['Carries', 'the two splice plates, welded on']]],
   'c3 plate': ['Splice plate', [['Plate', '2 1/2 x 1 1/4 x 1/8 in'], ['Per splice', '2, one each side'], ['Welded to', 'the east piece'], ['Laps', '1 1/4 in over the west piece']]],
   'c3 bolt': ['Splice bolt', [['Bolt', '7/16 in, 2 3/4 in long'], ['Through', 'both plates and the tube'], ['Per splice', '1']]],
   'c4 gusset': ['Top gusset', [['Plate', '1/8 in, 3 in wide, 1 1/4 in deep'], ['Welded', 'under the top chord, both faces'], ['Holes', '2, 1 31/32 in apart, 3/4 in below the chord']]],
   'c5 gusset': ['Bottom gusset', [['Plate', '1/8 in, 2 1/2 in wide, 1 1/4 in tall'], ['Welded', 'on the bottom chord, both faces'], ['Holes', '2, 1 9/16 in apart, 3/4 in above the chord']]],
-  'diag 1': ['Diagonal', [['Tube', '1 x 1 in, ' + G], ['Ends', 'one 1/4 in bolt each']]],
-  'diag 075': ['Diagonal', [['Tube', '3/4 x 3/4 in, ' + G], ['Ends', 'one 1/4 in bolt each']]],
-  'clevis': ['Clevis plates', [['Plates', 'two per diagonal end, 1/8 in'], ['Hold', 'the gusset between them'], ['Size', 'set by the team']]],
+  'diag 1': ['Diagonal', [['Tube', '1 x 1 in, ' + G], ['Each end', '7/16 in slot, 1 in deep'], ['Ends', 'one 1/4 in bolt each']]],
+  'diag 075': ['Diagonal', [['Tube', '3/4 x 3/4 in, ' + G], ['Each end', '7/16 in slot, 1 in deep'], ['Ends', 'one 1/4 in bolt each']]],
+  'clevis': ['Clevis plates', [['Plates', 'two per diagonal end, 1/8 in, as wide as the tube'], ['Fit', 'in the slot, 3/16 in apart'], ['Hold', 'the gusset between them'], ['Welded', 'along both slot edges']]],
+  'weld clevis': ['Weld', [['Joins', 'each clevis plate to the slot edges'], ['Where', 'both slotted walls, 1 in long'], ['Made', 'in the shop']]],
   'diag bolt': ['Diagonal bolt', [['Bolt', '1/4 in, 1 in long'], ['Through', 'both clevis plates and the gusset']]],
   'bc': ['Bottom chord', [['Tube', '1 1/4 x 1 1/4 in, ' + G], ['Part of', 'the welded side assembly']]],
   'stub': ['Exterior crossmember', [['Tube', '1 x 1 in, ' + G], ['Welded to', 'the bottom chord'], ['Per bridge', '16']]],
@@ -50,6 +51,7 @@ const INFO = {
   'c2 bolt': ['Bottom chord splice bolt', [['Bolt', '1/4 in, 2 in long'], ['Through', 'both plates and the chord'], ['Hole', '3/4 in from the west tube end'], ['Nut', 'outside the bridge']]],
 };
 
+const CUT_T = 1.2, CUT_COLOR = 0x8e5bd6;                  // drilled or cut-out material: slide-out time, colour
 export async function jointsViewer(box, opts = {}) {
   const canvas = box.querySelector('canvas');
   const coarse = matchMedia('(pointer: coarse)').matches;
@@ -69,7 +71,12 @@ export async function jointsViewer(box, opts = {}) {
   let visible = true; new IntersectionObserver(es => { visible = es[0].isIntersecting; }, { threshold: 0.01 }).observe(box);
 
   const D = await (await fetch(opts.data || 'assets/models/connections.json')).json();
-  const groups = {}, picks = {}, labels = {}, notes = {}, dims = {};
+  if (D.cut && !INFO['diag 1'][1].some(r => r[0] === 'Cut')) {   // cut lengths come from the CAD model (once)
+    INFO['diag 1'][1].splice(1, 0, ['Cut', D.cut['diag 1'] + ' long, square ends']); INFO['diag 075'][1].splice(1, 0, ['Cut', D.cut['diag 075'] + ' long, square ends']);
+    for (const k of ['tc west', 'tc east']) INFO[k][1].splice(1, 0, ['Cut', `${D.cut.tc[1]} (end pieces ${D.cut.tc[0]} and ${D.cut.tc[2]})`]);
+  }
+  const groups = {}, picks = {}, labels = {}, notes = {}, dims = {}, byName = {}, cuts = {};
+  const cutMat = new THREE.MeshStandardMaterial({ color: CUT_COLOR, metalness: 0.1, roughness: 0.55, side: THREE.DoubleSide });
   const mats = {}; const mat = c => mats[c] || (mats[c] = new THREE.MeshStandardMaterial({ color: c, metalness: 0.3, roughness: 0.5, side: THREE.DoubleSide }));
   for (const [key, S] of Object.entries(D.scenes)) {
     const g = new THREE.Group(); g.visible = false; scene.add(g); groups[key] = g; picks[key] = [];
@@ -78,10 +85,17 @@ export async function jointsViewer(box, opts = {}) {
       geo.computeVertexNormals();
       const m = new THREE.Mesh(geo, mat(colorOf(p))); m.userData = p; g.add(m); picks[key].push(m);
     }
+    byName[key] = Object.fromEntries(picks[key].map(m => [m.userData.name, m]));
+    cuts[key] = (S.cuts || []).map(c => {                 // drilled or cut-out material: fills its hole, then slides out
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(c.mesh.v, 3)); geo.setIndex(c.mesh.f);
+      geo.computeVertexNormals(); const m = new THREE.Mesh(geo, cutMat); m.visible = false; g.add(m);
+      return { m, of: c.of, step: c.step, exit: new THREE.Vector3(...c.exit) };
+    });
     const mk = (t, cls) => { const d = document.createElement('div'); d.className = cls; d.textContent = t; d.style.display = 'none'; box.appendChild(d); return d; };
-    labels[key] = S.labels.map(L => ({ p: new THREE.Vector3(...L.p), d: mk(L.t, 'jlab') }));
-    notes[key] = (S.notes || []).map(N => ({ step: N.step, p: new THREE.Vector3(...N.p), d: mk(N.t, 'jlab') }));
-    dims[key] = (S.dims || []).map(M => ({ step: M.step, a: new THREE.Vector3(...M.a), b: new THREE.Vector3(...M.b), o: new THREE.Vector3(...M.o), d: mk(M.t, 'jlab jdim') }));
+    const nm = s => (s || '').replace('@hole', '');           // a note or dimension rides along with its part
+    labels[key] = S.labels.map(L => ({ p: new THREE.Vector3(...L.p), on: nm(L.on), d: mk(L.t, 'jlab') }));
+    notes[key] = (S.notes || []).map(N => ({ step: N.step, p: new THREE.Vector3(...N.p), on: nm(N.on), d: mk(N.t, 'jlab') }));
+    dims[key] = (S.dims || []).map(M => ({ step: M.step, a: new THREE.Vector3(...M.a), b: new THREE.Vector3(...M.b), o: new THREE.Vector3(...M.o), on: nm(M.on[0]), d: mk(M.t, 'jlab jdim') }));
   }
   const allOver = k => [...labels[k], ...notes[k], ...dims[k]];
 
@@ -109,19 +123,30 @@ export async function jointsViewer(box, opts = {}) {
   const STEP_T = 3.0, MOVE_T = 1.1; let playing = false, tPlay = 0;   // each step: move, then hold so its note can be read
   const ease = x => x < 0 ? 0 : x > 1 ? 1 : 1 - Math.pow(1 - x, 3);
   function pose(tt) {                                     // tt seconds into the animation; returns the current step
-    const n = (D.scenes[cur].steps || ['']).length, k = Math.floor(tt / STEP_T), f = ease((tt - k * STEP_T) / MOVE_T);
-    for (const m of picks[cur]) { const p = m.userData, fr = p.from || [0, 0, 0];
-      const st = p.step || 0; m.visible = st <= k; const s = st < k ? 0 : 1 - f; m.position.set(fr[0] * s, fr[1] * s, fr[2] * s); }
+    const n = (D.scenes[cur].steps || ['']).length, k = Math.floor(tt / STEP_T), f = ease((tt - k * STEP_T) / MOVE_T), held = tt - k * STEP_T >= MOVE_T;
+    for (const m of picks[cur]) {                         // keys: [step, place, arrive, pop]; place = offset from home (a shop place)
+      const p = m.userData, K = p.keys || [[p.step || 0, [0, 0, 0], p.from || [0, 0, 0], 0]];
+      let i = -1; for (let j = 0; j < K.length; j++) if (K[j][0] <= k) i = j;
+      if (i < 0) { m.visible = false; continue; }
+      const o = K[i][1], a = i ? K[i - 1][1] : [o[0] + K[i][2][0], o[1] + K[i][2][1], o[2] + K[i][2][2]], t = K[i][0] < k ? 1 : f;
+      m.visible = !(i === 0 && K[0][3] && K[0][0] === k && !held);   // a weld appears once its pieces sit together
+      m.position.set(a[0] + (o[0] - a[0]) * t, a[1] + (o[1] - a[1]) * t, a[2] + (o[2] - a[2]) * t);
+    }
+    const ph = tt - k * STEP_T, g = ease(Math.min(1, Math.max(0, (ph - MOVE_T) / CUT_T)));
+    for (const c of cuts[cur]) {                          // its step: in place while the piece arrives, then out it comes
+      const par = byName[cur][c.of]; c.m.visible = c.step === k && g < 1 && par.visible;
+      if (c.m.visible) c.m.position.copy(par.position).addScaledVector(c.exit, g);
+    }
     return Math.min(k, n - 1);
   }
-  function stopPlay() {
-    if (!playing || !cur) return; playing = false; pose(1e6);
+  function stopPlay(back = true) {
+    if (!playing || !cur) return; playing = false; pose(1e6); if (back) camTo(restFrame(cur, restDir()));
     if (opts.play) opts.play.classList.remove('on');
     if (opts.caption) opts.caption.textContent = VIEW[cur]?.caption || '';
   }
   function play() {
     if (!(D.scenes[cur].steps || []).length) return;
-    select(null); playing = true; tPlay = performance.now(); opts.play.classList.add('on'); dirty = true;
+    select(null); playing = true; tPlay = performance.now(); camStep = -1; opts.play.classList.add('on'); dirty = true;
   }
   if (opts.play) opts.play.addEventListener('click', play);
   let labelsOn = true;                                    // Labels button: hides every label, note and dimension
@@ -132,17 +157,43 @@ export async function jointsViewer(box, opts = {}) {
   // one joint at a time
   const VIEW = opts.views || {};
   let cur = null, W = 0, H = 0;
+  function frameAt(c, rad, v) {                           // camera target and position that fit a sphere of radius rad around c
+    const fovV = camera.fov * Math.PI / 180, fovH = 2 * Math.atan(Math.tan(fovV / 2) * (camera.aspect || 1));
+    return [c, c.clone().addScaledVector(v, rad / Math.sin(Math.min(fovV, fovH) / 2))];
+  }
+  const grow = () => box.clientWidth < 600 ? 1.45 : 1;   // phones: portrait frame, step back so the joint and its labels fit
+  function restFrame(key, v) {                            // the whole joint
+    const b = D.scenes[key].bbox, c = new THREE.Vector3((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2);
+    if (VIEW[key]?.target) c.set(...VIEW[key].target);
+    return frameAt(c, restRad(key), v);
+  }
+  const viewDir = () => camera.position.clone().sub(controls.target).normalize();
+  const restDir = () => VIEW[cur]?.shopDir ? new THREE.Vector3(...VIEW[cur].dir).normalize() : viewDir();   // back from a shop view
+  const restRad = key => { const b = D.scenes[key].bbox; return 0.5 * Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]) * (VIEW[key]?.zoom || 0.62) * grow(); };
+  let camAnim = null, camStep = -1;
+  function camTo([c, p]) { camAnim = { t0: performance.now(), ft: controls.target.clone(), fp: camera.position.clone(), tt: c, tp: p }; dirty = true; }
+  const placeAt = (K, k) => { let o = null; for (const q of K) if (q[0] <= k) o = q[1]; return o; };
+  function focusStep(k) {                                 // shop steps: look at the pieces being made; assembly steps: the whole joint
+    const S = D.scenes[cur]; if (!/^Shop:/.test(S.steps[k] || '')) { camTo(restFrame(cur, restDir())); return; }
+    const keysOf = m => m.userData.keys || [[m.userData.step || 0, [0, 0, 0], [0, 0, 0], 0]];
+    const drilled = new Set(cuts[cur].filter(c => c.step === k).map(c => c.of));   // drilling: just the drilled pieces
+    const act = picks[cur].filter(m => keysOf(m).some(q => q[0] === k) && (!drilled.size || drilled.has(m.userData.name))), places = act.map(m => placeAt(keysOf(m), k).join());
+    const bx = new THREE.Box3();
+    for (const m of picks[cur]) {
+      const o = placeAt(keysOf(m), k); if (!o) continue;
+      if (!act.includes(m) && !(o.some(x => x !== 0) && places.includes(o.join()))) continue;   // plus what waits at the same shop place
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+      bx.union(m.geometry.boundingBox.clone().translate(new THREE.Vector3(...o)));
+    }
+    const dir = VIEW[cur]?.shopDir ? new THREE.Vector3(...VIEW[cur].shopDir).normalize() : viewDir();
+    if (bx.isEmpty()) { camTo(restFrame(cur, restDir())); return; }   // close (with room for labels), never under about half the whole-joint view
+    camTo(frameAt(bx.getCenter(new THREE.Vector3()), Math.max(0.625 * bx.getSize(new THREE.Vector3()).length() * grow(), 0.55 * restRad(cur)), dir));
+  }
   function show(key) {
     if (cur) { groups[cur].visible = false; allOver(cur).forEach(L => { L.d.style.display = 'none'; }); gsv.innerHTML = ''; }
-    select(null); stopPlay(); cur = key; groups[key].visible = true;
-    const b = D.scenes[key].bbox, c = new THREE.Vector3((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2);
-    const narrow = box.clientWidth < 600;                 // phones: portrait frame, step back so the joint and its labels fit
-    const rad = 0.5 * Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]) * (VIEW[key]?.zoom || 0.62) * (narrow ? 1.45 : 1);
-    const fovV = camera.fov * Math.PI / 180, fovH = 2 * Math.atan(Math.tan(fovV / 2) * (camera.aspect || 1));
-    const dist = rad / Math.sin(Math.min(fovV, fovH) / 2);
-    const v = new THREE.Vector3(...(VIEW[key]?.dir || [0.6, 0.5, 1])).normalize();
-    if (VIEW[key]?.target) c.set(...VIEW[key].target);
-    controls.target.copy(c); camera.position.copy(c).addScaledVector(v, dist); controls.update();
+    select(null); stopPlay(false); camAnim = null; camStep = -1; cur = key; groups[key].visible = true;
+    const [c, p] = restFrame(key, new THREE.Vector3(...(VIEW[key]?.dir || [0.6, 0.5, 1])).normalize());
+    controls.target.copy(c); camera.position.copy(p); controls.update();
     (opts.buttons || []).forEach(x => x.classList.toggle('on', x.dataset.joint === key));
     if (opts.play) opts.play.style.display = (D.scenes[key].steps || []).length ? '' : 'none';
     if (opts.caption) opts.caption.textContent = VIEW[key]?.caption || '';
@@ -179,13 +230,14 @@ export async function jointsViewer(box, opts = {}) {
     return n;
   }
   const scr = p => { v3.copy(p).project(camera); return [(v3.x + 1) / 2 * W, (1 - v3.y) / 2 * H, v3.z]; };
+  const off = (v, on) => { const m = on && byName[cur][on]; return m ? v.clone().add(m.position) : v.clone(); };
   const hits = (r, placed) => placed.some(q => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]);
   const size = L => { if (!L.w) { L.w = L.d.offsetWidth; L.h = L.d.offsetHeight; } return [L.w, L.h]; };
   const DIRS = [0, 1, -1, 2, -2, 3, -3, 4].map(k => k * Math.PI / 4), DISTS = [26, 46, 70, 98, 132, 175, 225, 280];
   let top0 = 0;
   function callouts(list, placed, svgOut) {
     for (const L of list) {
-      const [ax, ay, az] = scr(L.p); if (az >= 1) continue;
+      const [ax, ay, az] = scr(off(L.p, L.on)); if (az >= 1) continue;
       L.d.style.display = ''; const [w, h] = size(L); const base = Math.atan2(ay - ocy, ax - ocx); let best = null;
       for (const dist of DISTS) for (const da of DIRS) {
         const a = base + da, x = ax + Math.cos(a) * (dist + w / 2), y = ay + Math.sin(a) * (dist + h / 2);
@@ -204,7 +256,7 @@ export async function jointsViewer(box, opts = {}) {
   }
   function dimensions(list, placed, svgOut) {
     for (const M of list) {
-      const a = scr(M.a), b = scr(M.b), a2 = scr(M.a.clone().add(M.o)), b2 = scr(M.b.clone().add(M.o));
+      const A0 = off(M.a, M.on), B0 = off(M.b, M.on), a = scr(A0), b = scr(B0), a2 = scr(A0.clone().add(M.o)), b2 = scr(B0.clone().add(M.o));
       if ([a, b, a2, b2].some(q => q[2] >= 1)) continue;
       const f = q => q.map(v => v.toFixed(1));
       const ext = (p, q) => { const dx = q[0] - p[0], dy = q[1] - p[1], l = Math.hypot(dx, dy) || 1; return [q[0] + dx / l * 5, q[1] + dy / l * 5]; };
@@ -222,6 +274,13 @@ export async function jointsViewer(box, opts = {}) {
         if (M.last && M.last[0] === sg && M.last[1] === sl && Math.abs(M.last[2] - t) <= 6) sc -= 20;   // stay put while the view turns
         if (!best || sc < best.sc) best = { sc, x, y, r, key: [sg, sl, t] };
       }
+      if (best.sc >= 1e5) for (let d = 16; d <= 170; d += 10) for (let i = 0; i < 16; i++) {   // no room beside the line: anywhere
+        const an = i * Math.PI / 8, key = -1 - i - 16 * d;                                        // around it, with a leader line
+        const x = Math.min(Math.max(mx + Math.cos(an) * (d + w / 2), w / 2 + 4), W - w / 2 - 4), y = Math.min(Math.max(my + Math.sin(an) * (d + h / 2), top0 + h / 2 + 3), H - h / 2 - 4);
+        const r = [x - w / 2 - 2, y - h / 2 - 2, x + w / 2 + 2, y + h / 2 + 2];
+        const sc = (hits(r, placed) ? 1e5 : 0) + cover(r) * 600 + d + 40 - (M.last && M.last[2] === key ? 20 : 0);
+        if (sc < best.sc) best = { sc, x, y, r, key: [0, 0, key] };
+      }
       M.last = best.key; const px = mx + lx * best.key[1], py = my + ly * best.key[1];
       const ex = Math.min(Math.max(px, best.x - w / 2), best.x + w / 2), ey = Math.min(Math.max(py, best.y - h / 2), best.y + h / 2);
       if (Math.hypot(ex - px, ey - py) > 10) svgOut.push(`<line class="ld" x1="${px.toFixed(1)}" y1="${py.toFixed(1)}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}"/>`);
@@ -238,14 +297,20 @@ export async function jointsViewer(box, opts = {}) {
     else { dimensions(dims[cur].filter(m => m.step === stepNow), placed, out); callouts(notes[cur].filter(n => n.step === stepNow), placed, out); }
     gsv.innerHTML = out.join('');
   }
-  if (location.search.includes('debug')) (window.__viewers = window.__viewers || []).push({ id: box.id, renders: () => nRender, view: (k, o) => { VIEW[k] = Object.assign(VIEW[k] || {}, o); show(k); },
+  if (location.search.includes('debug')) (window.__viewers = window.__viewers || []).push({ id: box.id, renders: () => nRender, view: (k, o) => { VIEW[k] = Object.assign(VIEW[k] || {}, o); show(k); }, cam: () => ({ p: camera.position.toArray(), t: controls.target.toArray(), aspect: camera.aspect, W, H, anim: !!camAnim }),
     seek: t => { if (t == null) { frozen = null; stopPlay(); return; } select(null); frozen = t; playing = true; dirty = true; } });
   function frame(now) {
     requestAnimationFrame(frame);
     if (!visible || !W || !H) return;
+    if (camAnim) {                                        // the camera eases to its next frame
+      const u = Math.min(1, (now - camAnim.t0) / 900), e = ease(u);
+      controls.target.lerpVectors(camAnim.ft, camAnim.tt, e); camera.position.lerpVectors(camAnim.fp, camAnim.tp, e);
+      if (u >= 1) camAnim = null; dirty = true;
+    }
     const moved = controls.update();
     if (playing) {
       const tt = frozen ?? (now - tPlay) / 1000, S = D.scenes[cur], k = pose(tt);
+      if (k !== camStep) { camStep = k; focusStep(k); }
       stepNow = k; holdNow = tt - k * STEP_T > MOVE_T + 0.05;
       if (tt > S.steps.length * STEP_T + 0.6) stopPlay();
       else if (opts.caption) opts.caption.textContent = `Step ${k + 1} of ${S.steps.length}: ${S.steps[k]}`;
