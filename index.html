@@ -16,7 +16,8 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/site.css?v=46">
+<script>try { if (localStorage.getItem('ssbc-theme') === 'dark') document.documentElement.dataset.theme = 'dark'; } catch (e) {}</script>
+<link rel="stylesheet" href="assets/css/site.css?v=47">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b2545'/%3E%3Cpath d='M4 22h24M7 22l5-10h8l5 10M12 12l4 10 4-10' stroke='%23f2a541' stroke-width='2.4' fill='none' stroke-linejoin='round'/%3E%3C/svg%3E">
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -27,6 +28,7 @@
 <nav class="nav"><div class="in">
   <a class="brand" href="./"><svg width="28" height="28" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#13315c"/><path d="M4 22h24M7 22l5-10h8l5 10M12 12l4 10 4-10" stroke="#f2a541" stroke-width="2.4" fill="none" stroke-linejoin="round"/></svg><span>FAU Steel Bridge 2027</span></a>
   <div class="links"><a href="./" class="on">Bridge</a></div>
+  <button class="theme" id="theme" type="button" aria-pressed="false">&#9790; Dark mode</button>
 </div></nav>
 
 <header class="hero" id="hero">
@@ -117,6 +119,13 @@
   <div><b>FAU ASCE Student Steel Bridge Team</b> &middot; Florida Atlantic University</div>
 </div></footer>
 
+<script>
+(() => { const b = document.getElementById('theme'), root = document.documentElement;
+  const label = () => { const d = root.dataset.theme === 'dark'; b.innerHTML = d ? '&#9728; Light mode' : '&#9790; Dark mode'; b.setAttribute('aria-pressed', d); };
+  b.addEventListener('click', () => { root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    try { localStorage.setItem('ssbc-theme', root.dataset.theme); } catch (e) {} label(); });
+  label(); })();
+</script>
 <script type="module">
 import { bridgeViewer } from './assets/js/bridge3d.js?v=44';
 import { jointsViewer } from './assets/js/joints3d.js?v=43';
