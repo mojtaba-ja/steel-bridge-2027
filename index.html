@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script>try { if (localStorage.getItem('ssbc-theme') === 'dark') document.documentElement.dataset.theme = 'dark'; } catch (e) {}</script>
-<link rel="stylesheet" href="assets/css/site.css?v=47">
+<link rel="stylesheet" href="assets/css/site.css?v=48">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b2545'/%3E%3Cpath d='M4 22h24M7 22l5-10h8l5 10M12 12l4 10 4-10' stroke='%23f2a541' stroke-width='2.4' fill='none' stroke-linejoin='round'/%3E%3C/svg%3E">
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -67,13 +67,14 @@
 
   <section class="block" id="connections">
     <h2>Connections</h2>
-    <p class="sub">The team's joints at true size. Tap a part for its sizes, or press Put together.</p>
+    <p class="sub">The team's joints at true size. Tap a part for its sizes, press Put together, or press Measure and tap two points.</p>
     <div class="viewer jview" id="jv">
       <canvas></canvas>
       <div class="modes">
         <span class="seg"><button class="pill on" data-joint="top">Top chord</button><button class="pill" data-joint="bottom">Bottom chord</button><button class="pill" data-joint="splice">Splices</button></span>
         <button class="pill play" id="jplay">&#9654; Put together</button>
         <button class="pill on" id="jlabels" aria-pressed="true">Labels</button>
+        <button class="pill" id="jmeasure" aria-pressed="false">Measure</button>
       </div>
     </div>
     <div class="jcap"><span class="jstep" id="jstep" hidden><button class="sbtn" id="jback" aria-label="Back one step" title="Back one step">&#8249;</button><button class="sbtn" id="jnext" aria-label="Next step" title="Next step">&#8250;</button></span><span id="jcap"></span></div>
@@ -128,7 +129,7 @@
 </script>
 <script type="module">
 import { bridgeViewer } from './assets/js/bridge3d.js?v=44';
-import { jointsViewer } from './assets/js/joints3d.js?v=43';
+import { jointsViewer } from './assets/js/joints3d.js?v=44';
 const hero = document.getElementById('hero');
 const lv = document.getElementById('lv');
 const near = (el, fn) => { const io = new IntersectionObserver(es => { if (es[0].isIntersecting) { io.disconnect(); fn(); } }, { rootMargin: '400px 0px' }); io.observe(el); };
@@ -137,7 +138,7 @@ near(lv, () => bridgeViewer(lv, { data: 'assets/models/bridge.json?v=42', dark: 
   legend: document.getElementById('lvlg'), slider: document.getElementById('lvs'), loadPlay: document.getElementById('lvp'), readout: document.getElementById('lvr') }));
 const jv = document.getElementById('jv');
 const jplay = document.getElementById('jplay'); const early = () => { jplay.dataset.pending = '1'; }; jplay.addEventListener('click', early);
-near(jv, () => jointsViewer(jv, { data: 'assets/models/connections.json?v=42', buttons: [...jv.querySelectorAll('.pill[data-joint]')], play: jplay, back: document.getElementById('jback'), next: document.getElementById('jnext'), stepBox: document.getElementById('jstep'), labelsBtn: document.getElementById('jlabels'), caption: document.getElementById('jcap'), views: {
+near(jv, () => jointsViewer(jv, { data: 'assets/models/connections.json?v=42', buttons: [...jv.querySelectorAll('.pill[data-joint]')], play: jplay, back: document.getElementById('jback'), next: document.getElementById('jnext'), stepBox: document.getElementById('jstep'), labelsBtn: document.getElementById('jlabels'), measureBtn: document.getElementById('jmeasure'), caption: document.getElementById('jcap'), views: {
   top: { dir: [0.45, -0.38, 1], zoom: 0.42, target: [1.0, -1.0, 0], caption: 'Top chord splice and diagonal gusset' },
   bottom: { dir: [1, -0.25, 0.6], shopDir: [0.7, 0.55, 0.9], zoom: 0.58, target: [0, 0.2, 2.2], caption: 'Bottom chord gusset, crossmember and floor beam' },
   splice: { dir: [0.55, 1.0, -0.6], zoom: 0.85, target: [0, 0.8, 1.9], caption: 'Stringer and bottom chord splices' } } }));

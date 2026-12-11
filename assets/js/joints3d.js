@@ -132,9 +132,95 @@ export async function jointsViewer(box, opts = {}) {
   canvas.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
   canvas.addEventListener('pointerup', e => {
     if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
-    const r = canvas.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    const r = canvas.getBoundingClientRect();
+    if (measuring) { measureTap(e.clientX - r.left, e.clientY - r.top, e.pointerType); return; }
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera); const hit = ray.intersectObjects(picks[cur], false)[0]; select(hit ? hit.object : null);
   });
+
+  // Measure button: tap two points on the steel for the distance between them, to the nearest 1/16 in. A tap snaps to
+  // the nearest corner or edge point of the part under it; the points ride along with their parts during Put together
+  let measuring = false, mpts = [], mhover = null, hoverQ = null, hoverRAF = 0, labelRects = [];
+  const mhint = document.createElement('div'); mhint.className = 'jmhint'; mhint.style.display = 'none'; box.appendChild(mhint);
+  const mlab = document.createElement('div'); mlab.className = 'jlab jdim jmeas'; mlab.style.display = 'none'; box.appendChild(mlab);
+  const HINT = ['Tap a point on the steel', 'Tap a second point', 'Tap two new points to measure again'];
+  const inch = x => { const n = Math.round(x * 16), w = Math.floor(n / 16); let r = n % 16, d = 16;
+    if (!r) return w + ' in'; while (r % 2 === 0) { r /= 2; d /= 2; } return (w ? w + ' ' : '') + r + '/' + d + ' in'; };
+  const vw = new THREE.Vector3(), wp = P => P.local.clone().applyMatrix4(P.m.matrixWorld);
+  const sph = new THREE.Sphere(), rayV = new THREE.Raycaster();
+  function seen(p, shown) {                               // nothing stands between the camera and point p
+    const d = p.distanceTo(camera.position); rayV.set(camera.position, p.clone().sub(camera.position).normalize()); rayV.far = d + 1;
+    const h = rayV.intersectObjects(shown, false)[0]; return !h || h.distance > d - 0.03;
+  }
+  function snapAt(x, y, touch) {                          // the nearest visible corner of any part (never a weld bead) near
+    const R = touch ? 24 : 14, shown = picks[cur].filter(m => m.visible), cand = [];   // (x, y); else the surface point there
+    const k = H / 2 / Math.tan(camera.fov * Math.PI / 360);
+    const cast = (u, v) => { ndc.set(u / W * 2 - 1, -(v / H) * 2 + 1); ray.setFromCamera(ndc, camera); return ray.intersectObjects(shown, false)[0]; };
+    const hit = cast(x, y); let top = hit;                // the part under the finger (the nearest of five rays around it,
+    for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const h = cast(x + u * R / 4, y + v * R / 4); if (h && (!top || h.distance < top.distance)) top = h; }
+    const under = top && top.object;                      // so a tap on a plate edge counts as the plate): its corners first
+    for (const m of shown) {
+      if (m.userData.kind === 'weld') continue;
+      if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
+      sph.copy(m.geometry.boundingSphere).applyMatrix4(m.matrixWorld); const c = scr(sph.center);   // skip parts far from the tap
+      if (Math.hypot(c[0] - x, c[1] - y) > sph.radius * k / Math.max(0.1, sph.center.distanceTo(camera.position)) + R) continue;
+      const pos = m.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        vw.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+        const s = scr(vw), dd = Math.hypot(s[0] - x, s[1] - y); if (s[2] < 1 && dd < R) cand.push([m === under ? dd - 10 : dd, vw.clone(), m]);
+      }
+    }
+    cand.sort((a, b) => a[0] - b[0]); let tests = 0;
+    for (let i = 0; i < cand.length && tests < 14; i++) {
+      if (i && cand[i][1].distanceTo(cand[i - 1][1]) < 1e-4) continue;   // the same corner, repeated in the mesh
+      tests++; if (seen(cand[i][1], shown)) return { m: cand[i][2], local: cand[i][2].worldToLocal(cand[i][1].clone()) };
+    }
+    return hit ? { m: hit.object, local: hit.object.worldToLocal(hit.point.clone()) } : null;
+  }
+  function measureTap(x, y, type) {
+    const p = snapAt(x, y, type !== 'mouse');
+    if (!p) mpts = []; else { if (mpts.length >= 2) mpts = []; mpts.push(p); }
+    mhint.textContent = HINT[mpts.length]; dirty = true;
+  }
+  function setMeasure(on) {
+    measuring = on; mpts = []; mhover = null; if (on) select(null);
+    if (opts.measureBtn) { opts.measureBtn.classList.toggle('on', on); opts.measureBtn.setAttribute('aria-pressed', String(on)); }
+    mhint.textContent = HINT[0]; mhint.style.display = on ? '' : 'none'; canvas.style.cursor = on ? 'crosshair' : ''; dirty = true;
+  }
+  if (opts.measureBtn) opts.measureBtn.addEventListener('click', () => setMeasure(!measuring));
+  canvas.addEventListener('pointermove', e => {           // mouse: a ring shows where a click will land, and a live line
+    if (!measuring || e.pointerType !== 'mouse' || e.buttons) { if (mhover) { mhover = null; drawMeasure(labelRects); } return; }
+    const r = canvas.getBoundingClientRect(); hoverQ = [e.clientX - r.left, e.clientY - r.top];
+    if (!hoverRAF) hoverRAF = requestAnimationFrame(() => { hoverRAF = 0; mhover = snapAt(hoverQ[0], hoverQ[1], false); drawMeasure(labelRects); });
+  });
+  canvas.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && mhover) { mhover = null; drawMeasure(labelRects); } });
+  const hintRect = () => { const w = mhint.offsetWidth, h = mhint.offsetHeight; return [W / 2 - w / 2 - 3, H - 10 - h - 3, W / 2 + w / 2 + 3, H - 7]; };
+  function drawMeasure(avoid) {                           // SVG only: hovering never redraws the 3D view
+    const out = []; let rect = null; mlab.style.display = 'none';
+    if (measuring && cur) {
+      const pts = mpts.every(P => P.m.visible) ? mpts.map(wp) : []; let live = mpts.length === 1 && !!mhover && pts.length === 1;
+      if (live) { const q = wp(mhover); if (q.distanceTo(pts[0]) > 0.03) pts.push(q); else live = false; }   // no 0 in label under the cursor
+      const f = v => v.toFixed(1);
+      if (mhover && mpts.length !== 1) { const s = scr(wp(mhover)); if (s[2] < 1) out.push(`<circle class="msnap" cx="${f(s[0])}" cy="${f(s[1])}" r="7"/>`); }
+      const S = pts.map(scr);
+      if (S.length === 2 && S.every(s => s[2] < 1)) {
+        const [a, b] = S; out.push(`<line class="dm mline${live ? ' live' : ''}" x1="${f(a[0])}" y1="${f(a[1])}" x2="${f(b[0])}" y2="${f(b[1])}"/>`);
+        mlab.textContent = inch(pts[0].distanceTo(pts[1])); mlab.style.display = '';
+        const w = mlab.offsetWidth, h = mlab.offsetHeight, mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+        let nx = a[1] - b[1], ny = b[0] - a[0]; const nl = Math.hypot(nx, ny); if (nl < 1) { nx = 0; ny = -1; } else { nx /= nl; ny /= nl; }
+        let best = null;
+        for (const t of [0, 10, 22, 36, 54]) for (const sg of [1, -1]) {   // beside the line, inside the view, off the labels
+          let x = mx + sg * nx * (t + Math.abs(nx) * w / 2 + 6), y = my + sg * ny * (t + Math.abs(ny) * h / 2 + 6);
+          x = Math.min(Math.max(x, w / 2 + 4), W - w / 2 - 4); y = Math.min(Math.max(y, top0 + h / 2 + 3), H - h / 2 - 4);
+          const r = [x - w / 2 - 2, y - h / 2 - 2, x + w / 2 + 2, y + h / 2 + 2], sc = (hits(r, avoid) ? 1e5 : 0) + t;
+          if (!best || sc < best.sc) best = { sc, x, y, r };
+        }
+        mlab.style.left = best.x + 'px'; mlab.style.top = best.y + 'px'; rect = best.r;
+      }
+      for (const s of S) if (s[2] < 1) out.push(`<circle class="mdot" cx="${f(s[0])}" cy="${f(s[1])}" r="4.5"/>`);
+    }
+    gms.innerHTML = out.join(''); return rect;
+  }
 
   // put together: the parts arrive in the team's assembly order, one step at a time (data: step, from)
   const STEP_T = 3.0, MOVE_T = 1.1; let playing = false, tPlay = 0;   // each step: move, then hold so its note can be read
@@ -238,6 +324,7 @@ export async function jointsViewer(box, opts = {}) {
   function show(key) {
     if (cur) { groups[cur].visible = false; allOver(cur).forEach(L => { L.d.style.display = 'none'; }); gsv.innerHTML = ''; }
     select(null); stopPlay(false); camAnim = null; camStep = -1; cur = key; groups[key].visible = true;
+    mpts = []; mhover = null; mhint.textContent = HINT[0];
     const [c, p] = restFrame(key, new THREE.Vector3(...(VIEW[key]?.dir || [0.6, 0.5, 1])).normalize());
     if (shadows) {                                        // the sun's shadow box covers the joint and its shop places
       const b = D.scenes[key].bbox, cc = new THREE.Vector3((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2);
@@ -264,7 +351,7 @@ export async function jointsViewer(box, opts = {}) {
   // during Put together each step shows its own note or dimension once the parts have arrived
   const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'); svg.setAttribute('class', 'jsvg');
   svg.innerHTML = '<defs><marker id="jarr" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,1.5 L10,5 L0,8.5 z" fill="#9b1c10"/></marker></defs><g></g>';
-  box.appendChild(svg); const gsv = svg.lastChild;
+  box.appendChild(svg); const gsv = svg.lastChild, gms = svg.appendChild(document.createElementNS(NS, 'g'));
   const OW = 200; let OH = 100, occ = new Uint8Array(OW * OH * 4), ocx = 0, ocy = 0;
   const occRT = new THREE.WebGLRenderTarget(OW, OH), occMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
   function occupancy() {                                  // which screen cells the parts cover (tiny render, read back)
@@ -343,17 +430,22 @@ export async function jointsViewer(box, opts = {}) {
   }
   function overlay() {
     for (const L of allOver(cur)) L.d.style.display = 'none';
-    const want = !labelsOn ? null : playing ? (holdNow ? 'step' : null) : 'rest';
-    if (!want) { gsv.innerHTML = ''; return; }
     const md = box.querySelector('.modes'); top0 = md ? md.offsetTop + md.offsetHeight + 6 : 8;
-    occupancy(); const placed = [], out = [];
+    const hr = measuring ? hintRect() : null, mr = drawMeasure(hr ? [hr] : []);   // the hint and a measurement first;
+    const placed = [hr, mr].filter(Boolean);              // labels then keep clear of both
+    const want = !labelsOn ? null : playing ? (holdNow ? 'step' : null) : 'rest';
+    if (!want) { gsv.innerHTML = ''; labelRects = hr ? [hr] : []; return; }
+    occupancy(); const out = [];
     if (want === 'rest') callouts(labels[cur], placed, out);
     else { dimensions(dims[cur].filter(m => m.step === stepNow), placed, out); callouts(notes[cur].filter(n => n.step === stepNow), placed, out); }
-    gsv.innerHTML = out.join('');
+    gsv.innerHTML = out.join(''); labelRects = placed.filter(r => r !== mr);
   }
   if (location.search.includes('debug')) (window.__viewers = window.__viewers || []).push({ id: box.id, renders: () => nRender, view: (k, o) => { VIEW[k] = Object.assign(VIEW[k] || {}, o); show(k); }, cam: () => ({ p: camera.position.toArray(), t: controls.target.toArray(), aspect: camera.aspect, W, H, anim: !!camAnim }),
     seek: t => { if (t == null) { frozen = null; stopPlay(); return; } select(null); frozen = t; playing = true; shownT = -1; dirty = true; },
-    state: () => ({ playing, pauseAt, t: playing ? curT() : null, step: stepNow, hold: holdNow, renders: nRender }) });
+    state: () => ({ playing, pauseAt, t: playing ? curT() : null, step: stepNow, hold: holdNow, renders: nRender }),
+    measure: () => ({ on: measuring, n: mpts.length, pts: mpts.map(P => [P.m.userData.name, wp(P).toArray().map(v => +v.toFixed(4))]), text: mlab.style.display === 'none' ? '' : mlab.textContent, rect: mlab.style.display === 'none' ? null : [mlab.offsetLeft - mlab.offsetWidth / 2, mlab.offsetTop - mlab.offsetHeight / 2, mlab.offsetWidth, mlab.offsetHeight] }),
+    bbox: name => { const g = byName[cur][name].geometry; g.computeBoundingBox(); return [g.boundingBox.min.toArray(), g.boundingBox.max.toArray()]; },
+    proj: (name, v) => scr(new THREE.Vector3(...v).applyMatrix4(byName[cur][name].matrixWorld)) });
   function frame(now) {
     requestAnimationFrame(frame);
     if (!visible || !W || !H) return;

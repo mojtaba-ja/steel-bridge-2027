@@ -210,6 +210,18 @@ footer .in.team b { color: #fff; font-weight: 650; }
 .sbtn:hover { border-color: var(--navy); background: #f3f6fb; }
 .viewer .pill.play { background: var(--red); border-color: var(--red); color: #fff; }
 .viewer .pill.play.on { background: var(--red-on); border-color: var(--red-on); }
+/* Measure: tap two points; the distance shows on a red pill, a hint line sits at the bottom of the view */
+.jmhint { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 3; pointer-events: none; white-space: nowrap;
+  font-size: 13px; font-weight: 600; color: var(--ink); background: rgba(255,255,255,.92); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; }
+.jmeas { font-size: 14px; padding: 3px 10px; color: #fff; background: #9b1c10; z-index: 4; }
+.jsvg .mline { stroke-width: 2; }
+.jsvg .mline.live { stroke-dasharray: 6 4; }
+.jsvg .mdot { fill: #fff; stroke: #9b1c10; stroke-width: 2.2; }
+.jsvg .msnap { fill: none; stroke: #9b1c10; stroke-width: 1.6; }
+:root[data-theme=dark] .jmhint { background: rgba(17,31,51,.92); }
+:root[data-theme=dark] .jmeas { background: #ff9a8c; color: #1c232d; }
+:root[data-theme=dark] .jsvg .mdot { fill: #1c232d; stroke: #ff9a8c; }
+:root[data-theme=dark] .jsvg .msnap { stroke: #ff9a8c; }
 /* dark mode: a toggle in the nav, remembered per visitor; light stays the default */
 .nav .theme { font: inherit; font-size: 14px; font-weight: 500; color: #cfd8e6; background: transparent; border: 1px solid rgba(255,255,255,.22);
   border-radius: 999px; padding: 6px 12px; cursor: pointer; white-space: nowrap; }
