@@ -11,13 +11,13 @@
 <meta property="og:title" content="FAU Steel Bridge 2027">
 <meta property="og:description" content="The FAU Student Steel Bridge 2027 design in 3D: every tube at true size, the bridge under load, and the team's connections.">
 <meta property="og:url" content="https://mojtaba-ja.github.io/steel-bridge-2027/">
-<meta property="og:image" content="https://mojtaba-ja.github.io/steel-bridge-2027/assets/img/preview.jpg">
+<meta property="og:image" content="https://mojtaba-ja.github.io/steel-bridge-2027/assets/img/preview.jpg?v=2">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script>try { if (localStorage.getItem('ssbc-theme') === 'dark') document.documentElement.dataset.theme = 'dark'; } catch (e) {}</script>
-<link rel="stylesheet" href="assets/css/site.css?v=48">
+<link rel="stylesheet" href="assets/css/site.css?v=49">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b2545'/%3E%3Cpath d='M4 22h24M7 22l5-10h8l5 10M12 12l4 10 4-10' stroke='%23f2a541' stroke-width='2.4' fill='none' stroke-linejoin='round'/%3E%3C/svg%3E">
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -27,8 +27,7 @@
 <body>
 <nav class="nav"><div class="in">
   <a class="brand" href="./"><svg width="28" height="28" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#13315c"/><path d="M4 22h24M7 22l5-10h8l5 10M12 12l4 10 4-10" stroke="#f2a541" stroke-width="2.4" fill="none" stroke-linejoin="round"/></svg><span>FAU Steel Bridge 2027</span></a>
-  <div class="links"><a href="./" class="on">Bridge</a></div>
-  <button class="theme" id="theme" type="button" aria-pressed="false">&#9790; Dark mode</button>
+  <button class="theme" id="theme" type="button" aria-pressed="false">&#9790; Dark<span class="w"> mode</span></button>
 </div></nav>
 
 <header class="hero" id="hero">
@@ -36,7 +35,7 @@
   <div class="copy"><div class="in">
     <div class="eyebrow">Student Steel Bridge Competition</div>
     <h1>FAU Steel Bridge 2027</h1>
-    <p class="lead">Every tube at its real size. Drag to turn it.</p>
+    <p class="lead">Every tube at its real size. Drag to turn it. Tap a tube for its size.</p>
   </div></div>
   <div class="tip" id="tip"></div>
   <div class="facts"><div class="in">
@@ -45,7 +44,6 @@
     <div class="fact"><b>0.26 in</b><span>deflection (model)</span></div>
     <div class="fact"><b>0.12 in</b><span>sway, 50 lb pull</span></div>
   </div></div>
-  <div class="hint">Tap a member to see its size</div>
 </header>
 
 <main>
@@ -117,23 +115,23 @@
 </main>
 
 <footer><div class="in team">
-  <div><b>FAU ASCE Student Steel Bridge Team</b> &middot; Florida Atlantic University</div>
+  <div><b>FAU ASCE Student Steel Bridge Team</b><span class="dot"> &middot; </span><span class="uni">Florida Atlantic University</span></div>
 </div></footer>
 
 <script>
 (() => { const b = document.getElementById('theme'), root = document.documentElement;
-  const label = () => { const d = root.dataset.theme === 'dark'; b.innerHTML = d ? '&#9728; Light mode' : '&#9790; Dark mode'; b.setAttribute('aria-pressed', d); };
+  const label = () => { const d = root.dataset.theme === 'dark'; b.innerHTML = d ? '&#9728; Light<span class="w"> mode</span>' : '&#9790; Dark<span class="w"> mode</span>'; b.setAttribute('aria-pressed', d); };
   b.addEventListener('click', () => { root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
     try { localStorage.setItem('ssbc-theme', root.dataset.theme); } catch (e) {} label(); });
   label(); })();
 </script>
 <script type="module">
-import { bridgeViewer } from './assets/js/bridge3d.js?v=44';
-import { jointsViewer } from './assets/js/joints3d.js?v=44';
+import { bridgeViewer } from './assets/js/bridge3d.js?v=45';
+import { jointsViewer } from './assets/js/joints3d.js?v=45';
 const hero = document.getElementById('hero');
 const lv = document.getElementById('lv');
 const near = (el, fn) => { const io = new IntersectionObserver(es => { if (es[0].isIntersecting) { io.disconnect(); fn(); } }, { rootMargin: '400px 0px' }); io.observe(el); };
-near(lv, () => bridgeViewer(lv, { data: 'assets/models/bridge.json?v=42', dark: true, mode: 'staad', autoRotate: false, view: [0.22, 0.3, -1.0], zoom: 0.56, zoomMobile: 0.9, targetY: -2,
+near(lv, () => bridgeViewer(lv, { data: 'assets/models/bridge.json?v=42', dark: true, mode: 'staad', autoRotate: false, view: [0.22, 0.3, -1.0], zoom: 0.56, zoomMobile: 0.9, targetY: -2, shiftY: 0.04, shiftYMobile: 0.07, shiftYShort: 0.14,
   caseButtons: [...lv.querySelectorAll('.pill[data-case]')], stateButtons: [...lv.querySelectorAll('.pill[data-state]')],
   legend: document.getElementById('lvlg'), slider: document.getElementById('lvs'), loadPlay: document.getElementById('lvp'), readout: document.getElementById('lvr') }));
 const jv = document.getElementById('jv');

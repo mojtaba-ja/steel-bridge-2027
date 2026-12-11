@@ -212,8 +212,11 @@ export async function bridgeViewer(box, opts = {}) {
   const tip = opts.tip; const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(); let hover = null;
   function onMove(e) {
     if (!tip || mode !== 'steel') return;
-    const r = canvas.getBoundingClientRect(); mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-    ray.setFromCamera(mouse, camera); const hit = ray.intersectObjects(pickMeshes, false)[0];
+    const r = canvas.getBoundingClientRect();
+    const cast = (dx, dy) => { mouse.set(((e.clientX + dx - r.left) / r.width) * 2 - 1, -((e.clientY + dy - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(mouse, camera); return ray.intersectObjects(pickMeshes, false)[0]; };
+    let hit = cast(0, 0);                              // a finger is wider than a tube: take the nearest tube around it
+    if (!hit && e.pointerType === 'touch') for (const d of [5, 10, 15, 20]) { for (let i = 0; i < 12 && !hit; i++) hit = cast(d * Math.cos(i * Math.PI / 6), d * Math.sin(i * Math.PI / 6)); if (hit) break; }
     const id = hit ? hit.object.userData.ids[hit.instanceId] : null;
     const setCol = (i, col) => { for (const im of tubeSets) { const k = im.userData.ids.indexOf(i); if (k >= 0) { im.setColorAt(k, col); im.instanceColor.needsUpdate = true; } } };
     if (hover !== null && hover !== id) { setCol(hover, roleCol[hover]); hover = null; dirty = true; }
@@ -221,7 +224,10 @@ export async function bridgeViewer(box, opts = {}) {
       if (hover !== id) { hover = id; setCol(id, _c.copy(roleCol[id]).lerp(new THREE.Color(0xffc040), 0.6)); dirty = true; }
       const m = D.members[id], L = memL[id];
       tip.innerHTML = `<b>${(ROLE[m.role] || ROLE.other).name}</b>${SEC[m.sec] || m.sec}, ${ftin(L)} between joints${m.role === 'diagonal' ? ', one bolt at each end' : ''}`;
-      tip.style.display = 'block'; tip.style.left = (e.clientX - r.left) + 'px'; tip.style.top = (e.clientY - r.top) + 'px';
+      tip.style.display = 'block'; tip.style.left = '0px';   // measure at the edge, then keep the whole card on screen
+      const tw = tip.offsetWidth, th = tip.offsetHeight, x = e.clientX - r.left, y = e.clientY - r.top, touch = e.pointerType === 'touch';
+      tip.style.left = Math.max(8, Math.min(touch ? x - tw / 2 : x + 12, r.width - tw - 8)) + 'px';
+      tip.style.top = Math.max(8, touch ? y - th - 22 : y - th / 2) + 'px';   // above the finger
     } else tip.style.display = 'none';
   }
   canvas.addEventListener('pointermove', onMove); canvas.addEventListener('pointerdown', onMove);
@@ -230,20 +236,29 @@ export async function bridgeViewer(box, opts = {}) {
 
   // camera
   const view = opts.view || [0.62, 0.42, -0.78];
+  const isWide = (w, h) => w > 900 || w / h > 1.7;     // a phone held sideways gets the wide layout too
+  function fitDist(w, h) {                           // camera distance that fits the bridge in a w x h view
+    const r = 150, fovV = camera.fov * Math.PI / 180, fovH = 2 * Math.atan(Math.tan(fovV / 2) * w / h);
+    return r / Math.sin(Math.min(fovV, fovH) / 2) * (isWide(w, h) ? (opts.zoom || 1.0) : (opts.zoomMobile || opts.zoom || 1.0));
+  }
+  let fitted = 0;
+  function refit() {                                 // the device turned: same angle and zoom, new distance
+    const d = fitDist(box.clientWidth, box.clientHeight); if (!fitted || Math.abs(d / fitted - 1) < 0.02) return;
+    camera.position.sub(controls.target).multiplyScalar(d / fitted).add(controls.target); fitted = d; controls.update();
+  }
   function fit() {
     const w = box.clientWidth, h = box.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
-    const r = 150, fovV = camera.fov * Math.PI / 180, fovH = 2 * Math.atan(Math.tan(fovV / 2) * camera.aspect);
-    const dist = r / Math.sin(Math.min(fovV, fovH) / 2) * (w > 900 ? (opts.zoom || 1.0) : (opts.zoomMobile || opts.zoom || 1.0));
+    const dist = fitted = fitDist(w, h);
     const v = new THREE.Vector3(...view).normalize(); controls.target.set(0, opts.targetY ?? -4, 0);
     camera.position.copy(controls.target).addScaledVector(v, dist);
   }
   function offset() {                                // push the bridge right (and down) on wide screens, under the title
-    const w = box.clientWidth, h = box.clientHeight, wide = w > 900;
-    const sx = wide ? (opts.shiftX || 0) : 0, sy = wide ? (opts.shiftY || 0) : (opts.shiftYMobile || 0);
+    const w = box.clientWidth, h = box.clientHeight, wide = isWide(w, h);
+    const sx = wide ? (opts.shiftX || 0) : 0, sy = h < 320 && opts.shiftYShort ? opts.shiftYShort : wide ? (opts.shiftY || 0) : (opts.shiftYMobile || 0);
     if (sx || sy) camera.setViewOffset(w, h, -sx * w, -sy * h, w, h); else camera.clearViewOffset();
   }
   let W = box.clientWidth, H = box.clientHeight;
-  new ResizeObserver(() => { W = box.clientWidth; H = box.clientHeight; if (!W || !H) return; renderer.setSize(W, H, false); camera.aspect = W / H; camera.updateProjectionMatrix(); offset(); dirty = true; }).observe(box);
+  new ResizeObserver(() => { W = box.clientWidth; H = box.clientHeight; if (!W || !H) return; renderer.setSize(W, H, false); camera.aspect = W / H; camera.updateProjectionMatrix(); refit(); offset(); dirty = true; }).observe(box);
   fit(); offset();
   const vis = interaction(box, canvas, controls, { wheelZoom: !!opts.wheelZoom });
   let nRender = 0, ema = 16, lastDraw = 0, lastAdj = 0;

@@ -302,7 +302,13 @@ export async function jointsViewer(box, opts = {}) {
   const viewDir = () => camera.position.clone().sub(controls.target).normalize();
   const restDir = () => VIEW[cur]?.shopDir ? new THREE.Vector3(...VIEW[cur].dir).normalize() : viewDir();   // back from a shop view
   const restRad = key => { const b = D.scenes[key].bbox; return 0.5 * Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]) * (VIEW[key]?.zoom || 0.62) * grow(); };
-  let camAnim = null, camStep = -1;
+  const fitK = () => { const fovV = camera.fov * Math.PI / 180, fovH = 2 * Math.atan(Math.tan(fovV / 2) * (camera.aspect || 1)); return grow() / Math.sin(Math.min(fovV, fovH) / 2); };
+  let camAnim = null, camStep = -1, fitted = 0;
+  function refit() {                                      // the device turned: same angle and zoom, new distance
+    const k = fitK(), s = fitted ? k / fitted : 1; fitted = k; if (Math.abs(s - 1) < 0.02) return;
+    const far = (p, t) => p.sub(t).multiplyScalar(s).add(t); far(camera.position, controls.target);
+    if (camAnim) { far(camAnim.fp, camAnim.ft); far(camAnim.tp, camAnim.tt); } controls.update();
+  }
   function camTo([c, p]) { camAnim = { t0: performance.now(), ft: controls.target.clone(), fp: camera.position.clone(), tt: c, tp: p }; dirty = true; }
   const placeAt = (K, k) => { let o = null; for (const q of K) if (q[0] <= k) o = q[1]; return o; };
   function focusStep(k) {                                 // shop steps: look at the pieces being made; assembly steps: the whole joint
@@ -339,8 +345,8 @@ export async function jointsViewer(box, opts = {}) {
     dirty = true;
   }
   (opts.buttons || []).forEach(x => x.addEventListener('click', () => show(x.dataset.joint)));
-  new ResizeObserver(() => { W = box.clientWidth; H = box.clientHeight; if (!W || !H) return; renderer.setSize(W, H, false); camera.aspect = W / H; camera.updateProjectionMatrix(); dirty = true; }).observe(box);
-  W = box.clientWidth; H = box.clientHeight; renderer.setSize(W, H, false); camera.aspect = W / H; camera.updateProjectionMatrix();
+  new ResizeObserver(() => { W = box.clientWidth; H = box.clientHeight; if (!W || !H) return; renderer.setSize(W, H, false); camera.aspect = W / H; camera.updateProjectionMatrix(); refit(); dirty = true; }).observe(box);
+  W = box.clientWidth; H = box.clientHeight; renderer.setSize(W, H, false); camera.aspect = W / H; camera.updateProjectionMatrix(); fitted = fitK();
   show(opts.start || Object.keys(D.scenes)[0]); playUI();
   if (opts.play && opts.play.dataset.pending) { delete opts.play.dataset.pending; play(); }   // pressed while still loading
 
@@ -373,10 +379,12 @@ export async function jointsViewer(box, opts = {}) {
   const scr = p => { v3.copy(p).project(camera); return [(v3.x + 1) / 2 * W, (1 - v3.y) / 2 * H, v3.z]; };
   const off = (v, on) => { const m = on && byName[cur][on]; return m ? v.clone().add(m.position) : v.clone(); };
   const hits = (r, placed) => placed.some(q => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]);
-  const size = L => { if (!L.w) { L.w = L.d.offsetWidth; L.h = L.d.offsetHeight; } return [L.w, L.h]; };
+  const size = L => { if (!L.w || L.at !== W) { L.w = L.d.offsetWidth; L.h = L.d.offsetHeight; L.at = W; } return [L.w, L.h]; };
   const DIRS = [0, 1, -1, 2, -2, 3, -3, 4].map(k => k * Math.PI / 4), DISTS = [26, 46, 70, 98, 132, 175, 225, 280];
   let top0 = 0;
   function callouts(list, placed, svgOut) {
+    const dots = list.map(L => scr(off(L.p, L.on)));      // a label never covers the spot another label points to
+    const onDot = r => dots.filter(d => d[2] < 1 && d[0] > r[0] - 10 && d[0] < r[2] + 10 && d[1] > r[1] - 10 && d[1] < r[3] + 10).length;
     for (const L of list) {
       const [ax, ay, az] = scr(off(L.p, L.on)); if (az >= 1) continue;
       L.d.style.display = ''; const [w, h] = size(L); const base = Math.atan2(ay - ocy, ax - ocx); let best = null;
@@ -384,7 +392,7 @@ export async function jointsViewer(box, opts = {}) {
         const a = base + da, x = ax + Math.cos(a) * (dist + w / 2), y = ay + Math.sin(a) * (dist + h / 2);
         const r = [x - w / 2 - 3, y - h / 2 - 3, x + w / 2 + 3, y + h / 2 + 3];
         if (r[0] < 2 || r[2] > W - 2 || r[1] < top0 || r[3] > H - 2) continue;
-        let sc = (hits(r, placed) ? 1e6 : 0) + cover(r) * 400 + dist + Math.abs(da) * 14;
+        let sc = (hits(r, placed) ? 1e8 : 0) + onDot(r) * 2e6 + cover(r) * 400 + dist + Math.abs(da) * 14;
         if (L.last && L.last[0] === dist && L.last[1] === da) sc -= 40;     // keep its place while the view turns
         if (!best || sc < best.sc) best = { sc, x, y, r, key: [dist, da] };
       }
