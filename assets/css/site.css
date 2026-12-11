@@ -262,7 +262,8 @@ footer .in.team b { color: #fff; font-weight: 650; }
   .hero { height: calc(100vh - 58px); height: calc(100svh - 58px); min-height: 280px; }
   .hero .copy { padding-top: 18px; } .hero p.lead { max-width: 300px; } .hero .facts { bottom: 12px; } .hero .hint { display: none; }
   .loadview .viewer { height: 64vh; min-height: 240px; }
-  .loadview .modes { flex-direction: row; right: auto; } .loadview .seg { width: auto; }
+  .loadview .modes { flex-direction: row; right: auto; } .loadview .seg { width: auto; } .loadview .modes .pill { white-space: nowrap; }
+  .loadview .viewer .legend { left: auto; right: 12px; }   /* the scale covered the bridge's left leg */
   .jview { height: calc(100vh - 78px); height: calc(100svh - 78px); min-height: 280px; }
 }
 /* fingers: bigger step arrows, load bar and close button */

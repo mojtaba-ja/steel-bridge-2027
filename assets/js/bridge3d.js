@@ -134,15 +134,43 @@ export async function bridgeViewer(box, opts = {}) {
   const Lft = parseFloat((D.cases[String(D.worst_case)].title.match(/L ([\d.]+) FT/) || [0, 6.5])[1]);   // D2 spot of the worst case
   const loads = [[120, 156, '1,550 lb'], [Lft * 12, Lft * 12 + 36, '1,050 lb']];  // decking units (rule 11.5): D1 at 10 ft, D2 at L
   const labels = [], vLoad = new THREE.Group(), hLoad = new THREE.Group(); staad.add(vLoad, hLoad);
+  // everything that rests on the stringers moves with them: stringer movement at x on one side (sd -1 or 1), between its joints
+  const strIds = [...new Set(D.members.filter(m => m.role === 'stringer').flatMap(m => [String(m.a), String(m.b)]))].sort((a, b) => D.joints[a][0] - D.joints[b][0]);
+  function strMove(x, sd, out) {
+    const ids = strIds.filter(j => D.joints[j][2] * sd > 0); if (!ids.length) return out.set(0, 0, 0);
+    let i = 0; while (i < ids.length - 2 && D.joints[ids[i + 1]][0] < x) i++;
+    const a = ids[i], b = ids[Math.min(i + 1, ids.length - 1)], xa = D.joints[a][0], xb = D.joints[b][0];
+    const u = xb > xa ? Math.max(0, Math.min(1, (x - xa) / (xb - xa))) : 0, da = dsp[a] || [0, 0, 0], db = dsp[b] || [0, 0, 0];
+    return out.set(da[0] + (db[0] - da[0]) * u, da[1] + (db[1] - da[1]) * u, da[2] + (db[2] - da[2]) * u);
+  }
+  const riders = [];                                 // each one: place(scale) puts a load at the bent shape
   for (const [x0, x1, txt, k] of loads.map((l, i) => [...l, i])) {
     const deck = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 1.2, 42), new THREE.MeshStandardMaterial({ color: 0x9aa7b8, transparent: true, opacity: 0.55 }));
-    deck.position.set((x0 + x1) / 2 - 134.4, yDeck - 26.75, 0); vLoad.add(deck);
-    for (const z of [-12, 12]) vLoad.add(new THREE.ArrowHelper(new THREE.Vector3(0, -1, 0), new THREE.Vector3((x0 + x1) / 2 - 134.4, yDeck - 26.75 + 22, z), 20, 0xd7191c, 5, 3));
-    labels.push({ p: new THREE.Vector3((x0 + x1) / 2 - 134.4, yDeck - 26.75 + 25 + 26 * k, 0), text: txt, mode: 'staad', cs: 'v' });
+    vLoad.add(deck);
+    const arrows = [-12, 12].map(z => { const a = new THREE.ArrowHelper(new THREE.Vector3(0, -1, 0), new THREE.Vector3(), 20, 0xd7191c, 5, 3); a.userData.z = z; vLoad.add(a); return a; });
+    const label = { p: new THREE.Vector3(), text: txt, mode: 'staad', cs: 'v' }; labels.push(label);
+    // a stiff plate on the two stringers: its four corners go down with the steel, the load arrows stay vertical
+    const c = [[x0, -1], [x0, 1], [x1, -1], [x1, 1]].map(([x, sd]) => ({ x, sd, v: new THREE.Vector3() }));
+    const ex = new THREE.Vector3(), ey = new THREE.Vector3(), ez = new THREE.Vector3(), o = new THREE.Vector3(), basis = new THREE.Matrix4();
+    riders.push(s => {
+      for (const q of c) strMove(q.x, q.sd, q.v).multiplyScalar(s).add(o.set(q.x - 134.4, yDeck - 26.75, q.sd * zStr));
+      ex.copy(c[2].v).add(c[3].v).sub(c[0].v).sub(c[1].v).normalize();          // west to east
+      ez.copy(c[1].v).add(c[3].v).sub(c[0].v).sub(c[2].v).normalize();          // stringer to stringer
+      ey.crossVectors(ez, ex).normalize(); ez.crossVectors(ex, ey);
+      deck.quaternion.setFromRotationMatrix(basis.makeBasis(ex, ey, ez));
+      deck.position.set(0, 0, 0); for (const q of c) deck.position.addScaledVector(q.v, 0.25);
+      for (const a of arrows) { a.position.copy(deck.position).addScaledVector(ez, a.userData.z); a.position.y += 22; }
+      label.p.copy(deck.position); label.p.y += 25 + (box.clientWidth < 600 ? 38 : 26) * k;   // phones: the two load labels stay apart
+    });
   }
   // sideways pull: 50 lb at 11 ft 6 in from the west end, on the south stringer (rule 11.4)
-  hLoad.add(new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(138 - 134.4, yTop - 26.75, zStr + 1), 24, 0xd7191c, 6, 3.5));
-  labels.push({ p: new THREE.Vector3(138 - 134.4, yTop - 26.75 + 5, zStr + 27), text: '50 lb sideways', mode: 'staad', cs: 'h' });
+  const pull = new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(), 56, 0xffffff, 28, 7); hLoad.add(pull);   // white: the steel around it is red; long: it points away from the viewer
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 30, 10), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false })); shaft.position.y = 15; pull.add(shaft);
+  const pullLab = { p: new THREE.Vector3(), text: '50 lb sideways', mode: 'staad', cs: 'h' }; labels.push(pullLab);
+  riders.push(s => {                                 // the pull stays on the stringer it pulls
+    strMove(138, 1, pull.position).multiplyScalar(s); pull.position.x += 138 - 134.4; pull.position.y += yTop - 26.75; pull.position.z += zStr + 1;
+    pullLab.p.copy(pull.position); pullLab.p.y += 5; pullLab.p.z += 58;
+  });
   function recolor() {
     defo.forEach((t, i) => { const m = D.members[i], da = dsp[m.a] || [0, 0, 0], db = dsp[m.b] || [0, 0, 0];
       defMesh.setColorAt(i, heat(0.5 * (dv(da) + dv(db)) / dmax)); });
@@ -170,6 +198,7 @@ export async function bridgeViewer(box, opts = {}) {
       defMesh.setMatrixAt(i, _m4.compose(_mid.copy(_a).add(_b).multiplyScalar(0.5), _q, _s3.set(L, 1, 1)));
     });
     defMesh.instanceMatrix.needsUpdate = true;
+    for (const place of riders) place(s);            // plates, arrows and load labels go with the steel
   }
   deform(0);
 
@@ -262,7 +291,7 @@ export async function bridgeViewer(box, opts = {}) {
   fit(); offset();
   const vis = interaction(box, canvas, controls, { wheelZoom: !!opts.wheelZoom });
   let nRender = 0, ema = 16, lastDraw = 0, lastAdj = 0;
-  if (location.search.includes('debug')) (window.__viewers = window.__viewers || []).push({ id: box.id, camera, controls, renders: () => nRender, calls: () => renderer.info.render.calls, frameCalls: () => { renderer.info.reset(); renderer.render(scene, camera); return renderer.info.render.calls; } });
+  if (location.search.includes('debug')) (window.__viewers = window.__viewers || []).push({ id: box.id, camera, controls, scene, renders: () => nRender, calls: () => renderer.info.render.calls, frameCalls: () => { renderer.info.reset(); renderer.render(scene, camera); return renderer.info.render.calls; } });
   const v3 = new THREE.Vector3();
   const amp = opts.exaggerate || 40; let base = null;
   function frame(now) {

@@ -143,7 +143,7 @@ export async function jointsViewer(box, opts = {}) {
   let measuring = false, mpts = [], mhover = null, hoverQ = null, hoverRAF = 0, labelRects = [];
   const mhint = document.createElement('div'); mhint.className = 'jmhint'; mhint.style.display = 'none'; box.appendChild(mhint);
   const mlab = document.createElement('div'); mlab.className = 'jlab jdim jmeas'; mlab.style.display = 'none'; box.appendChild(mlab);
-  const HINT = ['Tap a point on the steel', 'Tap a second point', 'Tap two new points to measure again'];
+  const HINT = ['Select a point on the steel', 'Select a second point', 'Select two new points to measure again'];
   const inch = x => { const n = Math.round(x * 16), w = Math.floor(n / 16); let r = n % 16, d = 16;
     if (!r) return w + ' in'; while (r % 2 === 0) { r /= 2; d /= 2; } return (w ? w + ' ' : '') + r + '/' + d + ' in'; };
   const vw = new THREE.Vector3(), wp = P => P.local.clone().applyMatrix4(P.m.matrixWorld);
@@ -398,6 +398,7 @@ export async function jointsViewer(box, opts = {}) {
       }
       if (!best) { const x = Math.min(Math.max(ax, w / 2 + 4), W - w / 2 - 4), y = Math.min(Math.max(ay - 36, top0 + h / 2 + 3), H - h / 2 - 4);
         best = { x, y, r: [x - w / 2 - 3, y - h / 2 - 3, x + w / 2 + 3, y + h / 2 + 3], key: null }; }
+      if (measuring && hits(best.r, placed)) { L.d.style.display = 'none'; continue; }   // smallest phones: no free spot beside the measurement
       L.last = best.key; placed.push(best.r); L.d.style.left = best.x + 'px'; L.d.style.top = best.y + 'px';
       const ex = Math.min(Math.max(ax, best.x - w / 2), best.x + w / 2), ey = Math.min(Math.max(ay, best.y - h / 2), best.y + h / 2);
       svgOut.push(`<line class="ld" x1="${ax.toFixed(1)}" y1="${ay.toFixed(1)}" x2="${ex.toFixed(1)}" y2="${ey.toFixed(1)}"/><circle class="dot" cx="${ax.toFixed(1)}" cy="${ay.toFixed(1)}" r="2.8"/>`);

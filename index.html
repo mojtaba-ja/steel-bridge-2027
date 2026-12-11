@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script>try { if (localStorage.getItem('ssbc-theme') === 'dark') document.documentElement.dataset.theme = 'dark'; } catch (e) {}</script>
-<link rel="stylesheet" href="assets/css/site.css?v=49">
+<link rel="stylesheet" href="assets/css/site.css?v=50">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b2545'/%3E%3Cpath d='M4 22h24M7 22l5-10h8l5 10M12 12l4 10 4-10' stroke='%23f2a541' stroke-width='2.4' fill='none' stroke-linejoin='round'/%3E%3C/svg%3E">
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -35,7 +35,7 @@
   <div class="copy"><div class="in">
     <div class="eyebrow">Student Steel Bridge Competition</div>
     <h1>FAU Steel Bridge 2027</h1>
-    <p class="lead">Every tube at its real size. Drag to turn it. Tap a tube for its size.</p>
+    <p class="lead">Every member at its real size. Drag to rotate. Select a member for its size.</p>
   </div></div>
   <div class="tip" id="tip"></div>
   <div class="facts"><div class="in">
@@ -65,7 +65,7 @@
 
   <section class="block" id="connections">
     <h2>Connections</h2>
-    <p class="sub">The team's joints at true size. Tap a part for its sizes, press Put together, or press Measure and tap two points.</p>
+    <p class="sub">The team's joints at true size. Select a part for its sizes, press Put together, or press Measure and select two points.</p>
     <div class="viewer jview" id="jv">
       <canvas></canvas>
       <div class="modes">
@@ -126,12 +126,12 @@
   label(); })();
 </script>
 <script type="module">
-import { bridgeViewer } from './assets/js/bridge3d.js?v=45';
-import { jointsViewer } from './assets/js/joints3d.js?v=45';
+import { bridgeViewer } from './assets/js/bridge3d.js?v=46';
+import { jointsViewer } from './assets/js/joints3d.js?v=46';
 const hero = document.getElementById('hero');
 const lv = document.getElementById('lv');
 const near = (el, fn) => { const io = new IntersectionObserver(es => { if (es[0].isIntersecting) { io.disconnect(); fn(); } }, { rootMargin: '400px 0px' }); io.observe(el); };
-near(lv, () => bridgeViewer(lv, { data: 'assets/models/bridge.json?v=42', dark: true, mode: 'staad', autoRotate: false, view: [0.22, 0.3, -1.0], zoom: 0.56, zoomMobile: 0.9, targetY: -2, shiftY: 0.04, shiftYMobile: 0.07, shiftYShort: 0.14,
+near(lv, () => bridgeViewer(lv, { data: 'assets/models/bridge.json?v=42', dark: true, mode: 'staad', autoRotate: false, view: [0.22, 0.3, -1.0], zoom: 0.56, zoomMobile: 0.98, targetY: -2, shiftY: 0.04, shiftYMobile: 0.07, shiftYShort: 0.14,
   caseButtons: [...lv.querySelectorAll('.pill[data-case]')], stateButtons: [...lv.querySelectorAll('.pill[data-state]')],
   legend: document.getElementById('lvlg'), slider: document.getElementById('lvs'), loadPlay: document.getElementById('lvp'), readout: document.getElementById('lvr') }));
 const jv = document.getElementById('jv');
